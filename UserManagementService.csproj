@@ -23,9 +23,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\EntityContracts\EntityContracts.csproj" />
-    <ProjectReference Include="..\AuthenticationCommon\AuthenticationCommon.csproj" />
-    <ProjectReference Include="..\..\TransformationService\src\TransformationEngine.Integration\TransformationEngine.Integration.csproj" />
+    <ProjectReference Include="../InventorySystem/EntityContracts/EntityContracts.csproj" />
+    <ProjectReference Include="../InventorySystem/AuthenticationCommon/AuthenticationCommon.csproj" />
+    <ProjectReference Include="../TransformationService/src/TransformationEngine.Integration/TransformationEngine.Integration.csproj" />
   </ItemGroup>
 
 </Project>
