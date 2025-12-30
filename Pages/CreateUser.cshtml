@@ -1,0 +1,164 @@
+@page
+@model UserManagementService.Pages.CreateUserModel
+@{
+    ViewData["Title"] = "Create New User";
+}
+
+<div class="container mt-4">
+    <div class="row mb-3">
+        <div class="col">
+            <a href="/Users" class="btn btn-outline-secondary">
+                <i class="bi bi-arrow-left"></i> Back to Users
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow-lg border-0">
+        <div class="card-header bg-primary text-white py-3">
+            <h2 class="mb-0">
+                <i class="bi bi-person-plus-fill"></i> Create New User
+            </h2>
+        </div>
+        <div class="card-body p-4">
+            <form method="post">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                <!-- Personal Information -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h4 class="border-bottom pb-2 mb-3">
+                            <i class="bi bi-person-fill text-primary"></i> Personal Information
+                        </h4>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.FirstName" class="form-label">First Name *</label>
+                        <input asp-for="User.FirstName" class="form-control" placeholder="John" />
+                        <span asp-validation-for="User.FirstName" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.LastName" class="form-label">Last Name *</label>
+                        <input asp-for="User.LastName" class="form-control" placeholder="Doe" />
+                        <span asp-validation-for="User.LastName" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.DateOfBirth" class="form-label">Date of Birth</label>
+                        <input asp-for="User.DateOfBirth" type="date" class="form-control" />
+                        <span asp-validation-for="User.DateOfBirth" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.IsActive" class="form-label">Status</label>
+                        <select asp-for="User.IsActive" class="form-select">
+                            <option value="true">Active</option>
+                            <option value="false">Inactive</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Contact Information -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h4 class="border-bottom pb-2 mb-3">
+                            <i class="bi bi-envelope-fill text-primary"></i> Contact Information
+                        </h4>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label asp-for="User.Username" class="form-label">Username *</label>
+                        <input asp-for="User.Username" type="text" class="form-control" placeholder="johndoe" />
+                        <small class="form-text text-muted">Lowercase alphanumeric with '.', '_', or '-'</small>
+                        <span asp-validation-for="User.Username" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label asp-for="User.Email" class="form-label">Email Address *</label>
+                        <input asp-for="User.Email" type="email" class="form-control" placeholder="john.doe@example.com" />
+                        <span asp-validation-for="User.Email" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label asp-for="User.PhoneNumber" class="form-label">Phone Number</label>
+                        <input asp-for="User.PhoneNumber" type="tel" class="form-control" placeholder="+1-555-0123" />
+                        <span asp-validation-for="User.PhoneNumber" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <!-- Work Information -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h4 class="border-bottom pb-2 mb-3">
+                            <i class="bi bi-briefcase-fill text-primary"></i> Work Information
+                        </h4>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.Department" class="form-label">Department</label>
+                        <input asp-for="User.Department" class="form-control" placeholder="Engineering" list="departments" />
+                        <datalist id="departments">
+                            <option value="Engineering"></option>
+                            <option value="Sales"></option>
+                            <option value="Marketing"></option>
+                            <option value="Human Resources"></option>
+                            <option value="Finance"></option>
+                            <option value="Operations"></option>
+                        </datalist>
+                        <span asp-validation-for="User.Department" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.JobTitle" class="form-label">Job Title</label>
+                        <input asp-for="User.JobTitle" class="form-control" placeholder="Software Engineer" />
+                        <span asp-validation-for="User.JobTitle" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <!-- Location Information -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h4 class="border-bottom pb-2 mb-3">
+                            <i class="bi bi-geo-alt-fill text-primary"></i> Location
+                        </h4>
+                    </div>
+                    <div class="col-12 mb-3">
+                        <label asp-for="User.Address" class="form-label">Address</label>
+                        <input asp-for="User.Address" class="form-control" placeholder="123 Main St" />
+                        <span asp-validation-for="User.Address" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.City" class="form-label">City</label>
+                        <input asp-for="User.City" class="form-control" placeholder="New York" />
+                        <span asp-validation-for="User.City" class="text-danger"></span>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label asp-for="User.Country" class="form-label">Country</label>
+                        <input asp-for="User.Country" class="form-control" placeholder="United States" />
+                        <span asp-validation-for="User.Country" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <!-- Biography -->
+                <div class="row mb-4">
+                    <div class="col-12">
+                        <h4 class="border-bottom pb-2 mb-3">
+                            <i class="bi bi-file-text-fill text-primary"></i> Biography
+                        </h4>
+                    </div>
+                    <div class="col-12 mb-3">
+                        <label asp-for="User.Bio" class="form-label">Bio</label>
+                        <textarea asp-for="User.Bio" class="form-control" rows="4" 
+                                  placeholder="Tell us about this user..."></textarea>
+                        <span asp-validation-for="User.Bio" class="text-danger"></span>
+                    </div>
+                </div>
+
+                <!-- Form Actions -->
+                <div class="d-flex gap-2 justify-content-end">
+                    <a href="/Users" class="btn btn-outline-secondary btn-lg">
+                        <i class="bi bi-x-circle"></i> Cancel
+                    </a>
+                    <button type="submit" class="btn btn-primary btn-lg">
+                        <i class="bi bi-save"></i> Create User
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

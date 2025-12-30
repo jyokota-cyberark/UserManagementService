@@ -1,0 +1,407 @@
+@page
+@model UserManagementService.Pages.LoginModel
+@{
+    ViewData["Title"] = "Login";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - User Management Service</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .login-container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            width: 100%;
+            max-width: 450px;
+        }
+
+        .logo {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .logo h1 {
+            color: #667eea;
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .forgot-password-link {
+            text-align: center;
+            margin-top: 16px;
+        }
+
+        .forgot-password-link a {
+            color: #667eea;
+            text-decoration: none;
+            font-size: 14px;
+        }
+
+        .forgot-password-link a:hover {
+            text-decoration: underline;
+        }
+
+        .logo p {
+            color: #718096;
+            font-size: 14px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            color: #2d3748;
+            font-weight: 500;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .security-questions {
+            display: none;
+        }
+
+        .security-questions.show {
+            display: block;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 10px;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-danger {
+            background: #f56565;
+            color: white;
+            margin-top: 20px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-danger::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+            transition: left 0.5s;
+        }
+
+        .btn-danger:hover::before {
+            left: 100%;
+        }
+
+        .btn-danger:hover {
+            background: #e53e3e;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(245, 101, 101, 0.4);
+        }
+
+        .divider {
+            text-align: center;
+            margin: 30px 0;
+            position: relative;
+        }
+
+        .divider::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 1px;
+            background: #e2e8f0;
+        }
+
+        .divider span {
+            background: white;
+            padding: 0 15px;
+            color: #718096;
+            font-size: 14px;
+            position: relative;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .alert-danger {
+            background: #fed7d7;
+            color: #c53030;
+            border: 1px solid #fc8181;
+        }
+
+        .alert-success {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #68d391;
+        }
+
+        .alert-warning {
+            background: #feebc8;
+            color: #744210;
+            border: 1px solid #f6ad55;
+        }
+
+        .break-glass-warning {
+            background: #fff5f5;
+            border: 2px solid #fc8181;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 20px;
+            font-size: 13px;
+            color: #742a2a;
+        }
+
+        .break-glass-warning strong {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        .loading.show {
+            display: block;
+        }
+
+        .spinner {
+            border: 3px solid #e2e8f0;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @@keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="logo">
+            <h1>User Management</h1>
+            <p>Inventory System</p>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Model.ErrorMessage))
+        {
+            <div class="alert alert-danger">
+                @Model.ErrorMessage
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(Model.SuccessMessage))
+        {
+            <div class="alert alert-success">
+                @Model.SuccessMessage
+            </div>
+        }
+
+        <form method="post" id="loginForm">
+            <div id="credentialsSection">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" asp-for="Username" required autocomplete="username" />
+                </div>
+
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input type="password" id="password" name="password" asp-for="Password" required />
+                </div>
+            </div>
+
+            <div id="securityQuestionsSection" class="security-questions">
+                <div class="alert alert-warning">
+                    Please answer your security questions to complete login.
+                </div>
+
+                <div class="form-group">
+                    <label for="question1">Security Question 1</label>
+                    <select id="question1" name="question1" asp-for="Question1">
+                        <option value="">Select a question...</option>
+                        <option value="ChildhoodPet">What was your childhood pet's name?</option>
+                        <option value="FirstSchool">What was your first school?</option>
+                        <option value="BirthCity">What city were you born in?</option>
+                        <option value="MotherMaidenName">What is your mother's maiden name?</option>
+                        <option value="FirstCar">What was your first car?</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="answer1">Answer 1</label>
+                    <input type="text" id="answer1" name="answer1" asp-for="Answer1" />
+                </div>
+
+                <div class="form-group">
+                    <label for="question2">Security Question 2</label>
+                    <select id="question2" name="question2" asp-for="Question2">
+                        <option value="">Select a question...</option>
+                        <option value="ChildhoodPet">What was your childhood pet's name?</option>
+                        <option value="FirstSchool">What was your first school?</option>
+                        <option value="BirthCity">What city were you born in?</option>
+                        <option value="MotherMaidenName">What is your mother's maiden name?</option>
+                        <option value="FirstCar">What was your first car?</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="answer2">Answer 2</label>
+                    <input type="text" id="answer2" name="answer2" asp-for="Answer2" />
+                </div>
+
+                <div class="form-group">
+                    <label for="question3">Security Question 3</label>
+                    <select id="question3" name="question3" asp-for="Question3">
+                        <option value="">Select a question...</option>
+                        <option value="ChildhoodPet">What was your childhood pet's name?</option>
+                        <option value="FirstSchool">What was your first school?</option>
+                        <option value="BirthCity">What city were you born in?</option>
+                        <option value="MotherMaidenName">What is your mother's maiden name?</option>
+                        <option value="FirstCar">What was your first car?</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="answer3">Answer 3</label>
+                    <input type="text" id="answer3" name="answer3" asp-for="Answer3" />
+                </div>
+            </div>
+
+            <input type="hidden" name="requireMfa" id="requireMfa" value="@Model.RequireMfa" />
+            <input type="hidden" asp-for="ReturnUrl" />
+            <input type="hidden" asp-for="State" />
+
+            <button type="submit" class="btn btn-primary" id="loginBtn">
+                @(Model.RequireMfa ? "Complete Login" : "Login")
+            </button>
+        </form>
+
+        <div class="forgot-password-link">
+            <a href="/ForgotPassword">Forgot your password?</a>
+        </div>
+
+        <div class="divider">
+            <span>Emergency Access</span>
+        </div>
+
+        <div class="break-glass-warning">
+            <strong>⚠️ Break Glass Access</strong>
+            For emergency use only. Bypasses normal authentication and logs in as System Administrator.
+        </div>
+
+        <form method="post" asp-page-handler="BreakGlass" onsubmit="return confirm('⚠️ EMERGENCY ACCESS ⚠️\n\nThis will bypass normal security and log you in as System Administrator.\n\nThis action is logged and should only be used in emergencies.\n\nDo you want to proceed?');">
+            <input type="hidden" asp-for="ReturnUrl" />
+            <input type="hidden" asp-for="State" />
+            <button type="submit" class="btn btn-danger">
+                🔨 Break Glass - Admin Access
+            </button>
+        </form>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p style="margin-top: 10px; color: #718096;">Authenticating...</p>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('loginForm');
+        const requireMfaInput = document.getElementById('requireMfa');
+        const credentialsSection = document.getElementById('credentialsSection');
+        const securityQuestionsSection = document.getElementById('securityQuestionsSection');
+        const loginBtn = document.getElementById('loginBtn');
+        const loading = document.getElementById('loading');
+        const usernameInput = document.getElementById('username');
+        const passwordInput = document.getElementById('password');
+
+        // Show security questions if MFA is required (keep credentials section visible)
+        if (requireMfaInput.value === 'True') {
+            securityQuestionsSection.classList.add('show');
+            // Keep credentials section visible but disable the fields
+            credentialsSection.style.opacity = '0.6';
+            usernameInput.disabled = true;
+            passwordInput.disabled = true;
+        }
+
+        form.addEventListener('submit', function() {
+            loading.classList.add('show');
+            loginBtn.disabled = true;
+        });
+    </script>
+</body>
+</html>

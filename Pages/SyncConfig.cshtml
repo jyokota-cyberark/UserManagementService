@@ -1,0 +1,709 @@
+@page
+@model UserManagementService.Pages.SyncConfigModel
+@{
+    ViewData["Title"] = "Sync Configuration";
+}
+
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex align-items-center">
+                    <i class="bi bi-sliders text-success me-3" style="font-size: 2.5rem;"></i>
+                    <div>
+                        <h1 class="display-4 mb-1">Sync Configuration</h1>
+                        <p class="lead text-muted mb-0">Producer Settings - Event Publishing Configuration</p>
+                    </div>
+                </div>
+                <a href="/SyncHistory" class="btn btn-outline-primary">
+                    <i class="bi bi-clock-history"></i> View Sync History
+                </a>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.StatusMessage))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
+            <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+            @Model.StatusMessage
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Current Configuration Status -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-info text-white">
+            <i class="bi bi-info-circle"></i> Current Configuration
+        </div>
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Service Role:</dt>
+                <dd class="col-sm-9">
+                    <span class="badge bg-success">Producer / Event Publisher</span>
+                </dd>
+
+                <dt class="col-sm-3">Sync Strategy:</dt>
+                <dd class="col-sm-9">
+                    <span class="badge bg-primary">@Model.CurrentSyncStrategy</span>
+                </dd>
+
+                <dt class="col-sm-3">Kafka Producer Status:</dt>
+                <dd class="col-sm-9">
+                    @if (Model.IsKafkaConfigured)
+                    {
+                        @if (Model.LastSuccessfulPublish.HasValue)
+                        {
+                            <span class="badge bg-success">
+                                <i class="bi bi-check-circle-fill"></i> @Model.KafkaStatusMessage
+                            </span>
+                        }
+                        else if (Model.LastFailedPublish.HasValue)
+                        {
+                            <span class="badge bg-warning text-dark">
+                                <i class="bi bi-exclamation-triangle-fill"></i> @Model.KafkaStatusMessage
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-info">
+                                <i class="bi bi-circle"></i> @Model.KafkaStatusMessage
+                            </span>
+                        }
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">
+                            <i class="bi bi-x-circle"></i> Not configured
+                        </span>
+                    }
+                </dd>
+
+                <dt class="col-sm-3">Kafka Role:</dt>
+                <dd class="col-sm-9">
+                    <span class="badge @(Model.CurrentKafkaRole == "Producer" ? "bg-success" : "bg-secondary")">
+                        @Model.CurrentKafkaRole
+                    </span>
+                </dd>
+
+                <dt class="col-sm-3">Kafka Servers:</dt>
+                <dd class="col-sm-9"><code>@Model.CurrentKafkaBootstrapServers</code></dd>
+
+                <dt class="col-sm-3">Kafka Topic:</dt>
+                <dd class="col-sm-9"><code>@Model.CurrentKafkaTopic</code></dd>
+            </dl>
+
+            <form method="post" asp-page-handler="TestKafkaConnection" class="mt-3">
+                <button type="submit" class="btn btn-outline-primary">
+                    <i class="bi bi-wifi"></i> Test Kafka Connection
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sync Strategy Configuration -->
+    <form method="post">
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-primary text-white">
+                <i class="bi bi-gear-fill"></i> Synchronization Strategy
+            </div>
+            <div class="card-body">
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Select Sync Strategy</label>
+                    <p class="text-muted small">
+                        This determines how user change events are published to downstream services.
+                    </p>
+                    
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SyncStrategy" value="Kafka" id="strategyKafka" checked>
+                        <label class="form-check-label" for="strategyKafka">
+                            <strong>Kafka (Recommended)</strong>
+                            <p class="text-muted small mb-0">Publish events to Kafka for reliable, asynchronous event streaming</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SyncStrategy" value="HTTP" id="strategyHttp">
+                        <label class="form-check-label" for="strategyHttp">
+                            <strong>HTTP</strong>
+                            <p class="text-muted small mb-0">Send events via HTTP POST to inventory service endpoint</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SyncStrategy" value="Direct" id="strategyDirect">
+                        <label class="form-check-label" for="strategyDirect">
+                            <strong>Direct</strong>
+                            <p class="text-muted small mb-0">Write directly to inventory database (development only)</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SyncStrategy" value="All" id="strategyAll">
+                        <label class="form-check-label" for="strategyAll">
+                            <strong>All (Kafka + HTTP + Direct)</strong>
+                            <p class="text-muted small mb-0">Use all sync methods simultaneously</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SyncStrategy" value="Fallback" id="strategyFallback">
+                        <label class="form-check-label" for="strategyFallback">
+                            <strong>Fallback (Kafka → HTTP)</strong>
+                            <p class="text-muted small mb-0">Try Kafka first, fallback to HTTP on failure</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" asp-for="SyncStrategy" value="None" id="strategyNone">
+                        <label class="form-check-label" for="strategyNone">
+                            <strong>None</strong>
+                            <p class="text-muted small mb-0">Disable automatic event publishing (manual only)</p>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="alert alert-info">
+                    <i class="bi bi-lightbulb-fill"></i>
+                    <strong>Note:</strong> The User Inventory Service will consume events based on this strategy. 
+                    Ensure their configuration matches your selection.
+                </div>
+            </div>
+        </div>
+
+        <!-- Kafka Configuration -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-warning text-dark">
+                <i class="bi bi-server"></i> Kafka Producer Configuration
+            </div>
+            <div class="card-body">
+                <div class="form-check form-switch mb-4">
+                    <input class="form-check-input" type="checkbox" asp-for="KafkaEnabled" id="kafkaEnabled">
+                    <label class="form-check-label fw-bold" for="kafkaEnabled">
+                        Enable Kafka Event Publishing
+                    </label>
+                    <p class="text-muted small mb-0" id="kafkaToggleHelp">When enabled, user changes will automatically publish events to Kafka</p>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="KafkaBootstrapServers" class="form-label fw-bold">Bootstrap Servers</label>
+                    <input asp-for="KafkaBootstrapServers" class="form-control" placeholder="localhost:9092">
+                    <div class="form-text">Comma-separated list of Kafka broker addresses (e.g., localhost:9092 or kafka1:9092,kafka2:9092)</div>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="KafkaTopic" class="form-label fw-bold">Topic Name</label>
+                    <input asp-for="KafkaTopic" class="form-control" placeholder="user-changes">
+                    <div class="form-text">Kafka topic where user change events will be published</div>
+                </div>
+
+                <div class="alert alert-warning mb-0">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    <strong>Important:</strong> Changes to Kafka configuration require restarting the service to take effect.
+                </div>
+            </div>
+        </div>
+
+        <!-- Message Serialization Configuration -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-info text-white">
+                <i class="bi bi-file-binary"></i> Message Serialization Configuration
+            </div>
+            <div class="card-body">
+                <div class="alert alert-warning">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    <strong>Important:</strong> Serialization format must match the consumer configuration in InventoryService.
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Serialization Format</label>
+                    <p class="text-muted small">Choose how messages are serialized when publishing to Kafka</p>
+                    
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SerializationFormat" value="json" id="formatJson" checked>
+                        <label class="form-check-label" for="formatJson">
+                            <strong>JSON</strong>
+                            <p class="text-muted small mb-0">Human-readable, flexible, widely supported. Good for debugging and interoperability.</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SerializationFormat" value="avro" id="formatAvro">
+                        <label class="form-check-label" for="formatAvro">
+                            <strong>Avro</strong>
+                            <p class="text-muted small mb-0">Binary format with schema evolution support. Smaller message size, better performance.</p>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="alert alert-secondary" id="serializationInfo">
+                    <h6><i class="bi bi-info-circle"></i> Current Configuration:</h6>
+                    <ul class="mb-0">
+                        <li><strong>Format:</strong> <span class="badge bg-secondary" id="currentFormatBadge">@Model.CurrentSerializationFormat.ToUpper()</span></li>
+                    </ul>
+                </div>
+
+                <div class="alert alert-info" id="jsonInfo" style="@(Model.CurrentSerializationFormat == "json" ? "" : "display: none;")">
+                    <h6><i class="bi bi-braces"></i> JSON Serialization:</h6>
+                    <ul class="mb-0">
+                        <li>Uses System.Text.Json for serialization</li>
+                        <li>UTF-8 encoded text messages</li>
+                        <li>Flexible schema evolution (additive changes)</li>
+                        <li>Larger message size compared to binary formats</li>
+                    </ul>
+                </div>
+
+                <div class="alert alert-info" id="avroInfo" style="@(Model.CurrentSerializationFormat == "avro" ? "" : "display: none;")">
+                    <h6><i class="bi bi-file-binary"></i> Avro Serialization:</h6>
+                    <ul class="mb-0">
+                        <li>Compact binary format with schema</li>
+                        <li>Strongly typed with schema evolution rules</li>
+                        <li>Smaller message size (better network utilization)</li>
+                        <li>Requires schema compatibility between producer and consumer</li>
+                        <li><strong>Note:</strong> Currently uses reflection-based schema generation</li>
+                    </ul>
+                </div>
+
+                <div class="alert alert-warning" id="schemaRegistryWarning" style="@(Model.CurrentUseSchemaRegistry ? "" : "display: none;")">
+                    <h6><i class="bi bi-database"></i> Schema Registry Integration:</h6>
+                    <ul class="mb-0">
+                        <li>Centralized schema storage and versioning</li>
+                        <li>Automatic schema compatibility checks</li>
+                        <li>Requires Schema Registry server (Confluent or compatible)</li>
+                        <li>Configure connection details below</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Transformation Job Repository Configuration -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-success text-white">
+                <i class="bi bi-database"></i> Transformation Job Repository Mode
+            </div>
+            <div class="card-body">
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i>
+                    <strong>Hot Configuration:</strong> This setting can be changed without restarting the service. Changes take effect on the next transformation job.
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Job Storage Mode</label>
+                    <p class="text-muted small">Choose how transformation jobs are stored and tracked</p>
+                    
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="JobRepositoryMode" value="InMemory" id="modeInMemory" checked>
+                        <label class="form-check-label" for="modeInMemory">
+                            <strong>InMemory (Fast)</strong>
+                            <p class="text-muted small mb-0">
+                                ⚡ Jobs stored in RAM - fastest performance<br/>
+                                ❌ Jobs lost on restart<br/>
+                                ❌ Not visible in Transformation Jobs UI<br/>
+                                ✅ Best for development and high-throughput scenarios
+                            </p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="JobRepositoryMode" value="Database" id="modeDatabase">
+                        <label class="form-check-label" for="modeDatabase">
+                            <strong>Database (Persistent)</strong>
+                            <p class="text-muted small mb-0">
+                                💾 Jobs stored in PostgreSQL database<br/>
+                                ✅ Jobs persist across restarts<br/>
+                                ✅ Visible in Transformation Jobs UI<br/>
+                                ✅ Full audit trail and history<br/>
+                                ⚠️ Slightly slower due to database I/O
+                            </p>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="alert alert-secondary">
+                    <h6><i class="bi bi-info-circle"></i> Current Configuration:</h6>
+                    <ul class="mb-0">
+                        <li><strong>Mode:</strong> <span class="badge @(Model.CurrentJobRepositoryMode == "Database" ? "bg-success" : "bg-primary")" id="currentModeBadge">@Model.CurrentJobRepositoryMode</span></li>
+                        <li><strong>Status:</strong> 
+                            @if (Model.CurrentJobRepositoryMode == "Database")
+                            {
+                                <span class="text-success">Jobs are persisted to database and visible in UI</span>
+                            }
+                            else
+                            {
+                                <span class="text-info">Jobs are stored in memory (fast but ephemeral)</span>
+                            }
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="alert alert-warning">
+                    <i class="bi bi-lightning-charge"></i>
+                    <strong>Hot Reload:</strong> Changes to this setting take effect immediately on the next transformation job. No service restart required!
+                </div>
+            </div>
+        </div>
+
+        <!-- Schema Registry Connection Configuration -->
+        <div class="card shadow-sm mb-4" id="schemaRegistryConnectionCard" style="@(Model.CurrentUseSchemaRegistry ? "" : "display: none;")">
+            <div class="card-header bg-dark text-white">
+                <i class="bi bi-plugin"></i> Schema Registry Connection
+            </div>
+            <div class="card-body">
+                <div class="form-check form-switch mb-4" id="schemaRegistrySection">
+                    <input class="form-check-input" type="checkbox" asp-for="UseSchemaRegistry" id="useSchemaRegistry">
+                    <label class="form-check-label fw-bold" for="useSchemaRegistry">
+                        Enable Schema Registry Integration
+                    </label>
+                    <p class="text-muted small mb-0">Enable centralized schema management and validation through a schema registry provider</p>
+                </div>
+
+                <div class="alert alert-info">
+                    <i class="bi bi-info-circle"></i>
+                    <strong>Provider Selection:</strong> Choose the schema registry provider that matches your infrastructure.
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-bold">Schema Registry Provider</label>
+                    <p class="text-muted small">Select the schema registry implementation to use</p>
+                    
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SchemaRegistryProvider" value="None" id="providerNone" checked>
+                        <label class="form-check-label" for="providerNone">
+                            <strong>None</strong>
+                            <p class="text-muted small mb-0">Disable schema registry (use embedded schemas)</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SchemaRegistryProvider" value="Karapace" id="providerKarapace">
+                        <label class="form-check-label" for="providerKarapace">
+                            <strong>Karapace</strong>
+                            <p class="text-muted small mb-0">Open source, Confluent-compatible, Apache 2.0 licensed</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SchemaRegistryProvider" value="AwsGlue" id="providerAwsGlue">
+                        <label class="form-check-label" for="providerAwsGlue">
+                            <strong>AWS Glue Schema Registry</strong>
+                            <p class="text-muted small mb-0">Fully managed AWS service, integrated with MSK</p>
+                        </label>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="radio" asp-for="SchemaRegistryProvider" value="Confluent" id="providerConfluent">
+                        <label class="form-check-label" for="providerConfluent">
+                            <strong>Confluent Schema Registry</strong>
+                            <p class="text-muted small mb-0">Industry standard, supports Avro/JSON/Protobuf</p>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Karapace/Confluent Configuration -->
+                <div id="karapaceConfluentConfig" style="display: none;">
+                    <div class="mb-3">
+                        <label asp-for="SchemaRegistryUrl" class="form-label fw-bold">
+                            <i class="bi bi-link-45deg"></i> Schema Registry URL
+                        </label>
+                        <input asp-for="SchemaRegistryUrl" class="form-control" placeholder="http://localhost:8081">
+                        <div class="form-text">URL of the schema registry server</div>
+                    </div>
+                </div>
+
+                <!-- Confluent Credentials -->
+                <div id="confluentCredentials" style="display: none;">
+                    <div class="alert alert-warning">
+                        <i class="bi bi-shield-lock"></i>
+                        <strong>Authentication Required:</strong> Confluent Cloud requires API credentials.
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="ConfluentApiKey" class="form-label fw-bold">
+                            <i class="bi bi-key"></i> API Key
+                        </label>
+                        <input asp-for="ConfluentApiKey" class="form-control" placeholder="Enter API Key">
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="ConfluentApiSecret" class="form-label fw-bold">
+                            <i class="bi bi-shield-check"></i> API Secret
+                        </label>
+                        <input asp-for="ConfluentApiSecret" type="password" class="form-control" placeholder="Enter API Secret">
+                        <div class="form-text">Credentials are stored securely</div>
+                    </div>
+                </div>
+
+                <!-- AWS Glue Configuration -->
+                <div id="awsGlueConfig" style="display: none;">
+                    <div class="mb-3">
+                        <label asp-for="AwsGlueRegistryName" class="form-label fw-bold">
+                            <i class="bi bi-archive"></i> Registry Name
+                        </label>
+                        <input asp-for="AwsGlueRegistryName" class="form-control" placeholder="inventory-schemas">
+                        <div class="form-text">Name of the AWS Glue Schema Registry</div>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="AwsGlueRegion" class="form-label fw-bold">
+                            <i class="bi bi-globe"></i> AWS Region
+                        </label>
+                        <select asp-for="AwsGlueRegion" class="form-select">
+                            <option value="us-east-1">US East (N. Virginia) - us-east-1</option>
+                            <option value="us-east-2">US East (Ohio) - us-east-2</option>
+                            <option value="us-west-1">US West (N. California) - us-west-1</option>
+                            <option value="us-west-2">US West (Oregon) - us-west-2</option>
+                            <option value="eu-west-1">Europe (Ireland) - eu-west-1</option>
+                            <option value="eu-central-1">Europe (Frankfurt) - eu-central-1</option>
+                            <option value="ap-southeast-1">Asia Pacific (Singapore) - ap-southeast-1</option>
+                            <option value="ap-southeast-2">Asia Pacific (Sydney) - ap-southeast-2</option>
+                        </select>
+                        <div class="form-text">AWS region where the registry is located</div>
+                    </div>
+                    <div class="alert alert-info mb-0">
+                        <i class="bi bi-info-circle"></i>
+                        <strong>IAM Permissions Required:</strong> Ensure your AWS credentials have <code>glue:GetSchemaVersion</code>, <code>glue:RegisterSchemaVersion</code> permissions.
+                    </div>
+                </div>
+
+                <!-- Current Provider Info -->
+                <div class="alert alert-secondary mt-3" id="currentProviderInfo">
+                    <h6><i class="bi bi-info-circle"></i> Current Configuration:</h6>
+                    <ul class="mb-0">
+                        <li><strong>Provider:</strong> <span class="badge bg-secondary" id="currentProviderBadge">@Model.CurrentSchemaRegistryProvider</span></li>
+                        <li id="currentUrlInfo" style="@(Model.CurrentSchemaRegistryProvider == "Karapace" || Model.CurrentSchemaRegistryProvider == "Confluent" ? "" : "display: none;")">
+                            <strong>URL:</strong> <code>@Model.CurrentSchemaRegistryUrl</code>
+                        </li>
+                        <li id="currentAwsInfo" style="@(Model.CurrentSchemaRegistryProvider == "AwsGlue" ? "" : "display: none;")">
+                            <strong>Registry:</strong> <code>@Model.CurrentAwsGlueRegistryName</code> in <code>@Model.CurrentAwsGlueRegion</code>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Save Button -->
+        <div class="d-grid gap-2 mb-4">
+            <button type="submit" class="btn btn-success btn-lg">
+                <i class="bi bi-save"></i> Save Configuration
+            </button>
+        </div>
+    </form>
+
+    <!-- Documentation -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header">
+            <i class="bi bi-book"></i> Configuration Guide
+        </div>
+        <div class="card-body">
+            <h5>Sync Strategy Details</h5>
+            
+            <h6 class="mt-3">Kafka (Recommended)</h6>
+            <ul>
+                <li>Events published asynchronously to Kafka topic</li>
+                <li>Guarantees delivery and ordering</li>
+                <li>Best for production environments</li>
+                <li>Requires Kafka infrastructure</li>
+            </ul>
+
+            <h6 class="mt-3">API Only</h6>
+            <ul>
+                <li>Consumer services poll the API for changes</li>
+                <li>Simpler infrastructure (no Kafka needed)</li>
+                <li>May have latency in sync</li>
+                <li>Good for low-volume scenarios</li>
+            </ul>
+
+            <h6 class="mt-3">Kafka + API</h6>
+            <ul>
+                <li>Combines both approaches for maximum reliability</li>
+                <li>Kafka for real-time, API as fallback</li>
+                <li>Best for critical production systems</li>
+            </ul>
+
+            <h6 class="mt-3">None</h6>
+            <ul>
+                <li>No automatic event publishing</li>
+                <li>Use for testing or when manual control needed</li>
+                <li>Can still manually trigger from Sync Console</li>
+            </ul>
+
+            <hr>
+
+            <h5>Event Publishing Flow</h5>
+            <ol>
+                <li><strong>User Action:</strong> Create, update, or delete user via UI or API</li>
+                <li><strong>Event Creation:</strong> System creates UserChangeEvent with all user data</li>
+                <li><strong>Publishing:</strong> Event published to Kafka (if enabled) based on strategy</li>
+                <li><strong>Confirmation:</strong> Success/failure logged for monitoring</li>
+            </ol>
+
+            <div class="alert alert-info mb-0">
+                <i class="bi bi-info-circle"></i>
+                <strong>Configuration File:</strong> Settings are stored in <code>appsettings.json</code>. 
+                Changes made here show what values should be set. Update the configuration file and restart the service to apply.
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function updateKafkaToggleState() {
+            const selectedStrategy = document.querySelector('input[name="SyncStrategy"]:checked');
+            const kafkaEnabled = document.getElementById('kafkaEnabled');
+            const kafkaToggleHelp = document.getElementById('kafkaToggleHelp');
+            
+            if (!selectedStrategy) return;
+            
+            const strategy = selectedStrategy.value;
+            const isKafkaInStrategy = strategy === 'Kafka' || strategy === 'All' || strategy === 'Fallback';
+            
+            if (isKafkaInStrategy) {
+                // Enable toggle when Kafka is in strategy
+                kafkaEnabled.disabled = false;
+                kafkaEnabled.checked = true;
+                kafkaToggleHelp.textContent = 'When enabled, user changes will automatically publish events to Kafka';
+                kafkaToggleHelp.classList.remove('text-danger');
+                kafkaToggleHelp.classList.add('text-muted');
+            } else {
+                // Disable toggle when Kafka is NOT in strategy
+                kafkaEnabled.disabled = true;
+                kafkaEnabled.checked = false;
+                kafkaToggleHelp.textContent = 'Not available - Kafka is not in the selected sync strategy';
+                kafkaToggleHelp.classList.remove('text-muted');
+                kafkaToggleHelp.classList.add('text-danger');
+            }
+        }
+        
+        // Serialization format UI management
+        function updateSerializationUI() {
+            const jsonRadio = document.getElementById('formatJson');
+            const avroRadio = document.getElementById('formatAvro');
+            const useSchemaRegistry = document.getElementById('useSchemaRegistry');
+            const schemaRegistrySection = document.getElementById('schemaRegistrySection');
+            const jsonInfo = document.getElementById('jsonInfo');
+            const avroInfo = document.getElementById('avroInfo');
+            const schemaRegistryWarning = document.getElementById('schemaRegistryWarning');
+            const currentFormatBadge = document.getElementById('currentFormatBadge');
+            const currentRegistryBadge = document.getElementById('currentRegistryBadge');
+
+            const isJson = jsonRadio.checked;
+            const isAvro = avroRadio.checked;
+            const useRegistry = useSchemaRegistry.checked;
+
+            // Show/hide format-specific info
+            jsonInfo.style.display = isJson ? 'block' : 'none';
+            avroInfo.style.display = isAvro ? 'block' : 'none';
+            
+            // Schema registry section is always visible
+            schemaRegistrySection.style.display = 'block';
+            
+            // Show/hide schema registry warning
+            schemaRegistryWarning.style.display = useRegistry ? 'block' : 'none';
+            
+            // Show/hide schema registry connection card
+            const schemaRegistryConnectionCard = document.getElementById('schemaRegistryConnectionCard');
+            if (schemaRegistryConnectionCard) {
+                schemaRegistryConnectionCard.style.display = useRegistry ? 'block' : 'none';
+            }
+
+            // Update current config badges
+            currentFormatBadge.textContent = isJson ? 'JSON' : 'AVRO';
+            currentFormatBadge.className = isJson ? 'badge bg-primary' : 'badge bg-success';
+            
+            currentRegistryBadge.textContent = useRegistry ? 'Enabled' : 'Disabled';
+            currentRegistryBadge.className = useRegistry ? 'badge bg-success' : 'badge bg-secondary';
+            
+            // Update schema registry provider UI when registry is enabled
+            if (useRegistry) {
+                updateSchemaRegistryProviderUI();
+            }
+        }
+
+        // Job Repository Mode UI management
+        function updateJobRepositoryModeUI() {
+            const modeInMemory = document.getElementById('modeInMemory');
+            const modeDatabase = document.getElementById('modeDatabase');
+            const currentModeBadge = document.getElementById('currentModeBadge');
+
+            if (!modeInMemory || !modeDatabase || !currentModeBadge) return;
+
+            const selectedMode = modeInMemory.checked ? 'InMemory' : 'Database';
+
+            // Update current mode badge
+            currentModeBadge.textContent = selectedMode;
+            currentModeBadge.className = selectedMode === 'Database' ? 'badge bg-success' : 'badge bg-primary';
+        }
+
+        // Schema Registry provider UI management
+        function updateSchemaRegistryProviderUI() {
+            const providerNone = document.getElementById('providerNone');
+            const providerKarapace = document.getElementById('providerKarapace');
+            const providerAwsGlue = document.getElementById('providerAwsGlue');
+            const providerConfluent = document.getElementById('providerConfluent');
+            
+            const karapaceConfluentConfig = document.getElementById('karapaceConfluentConfig');
+            const confluentCredentials = document.getElementById('confluentCredentials');
+            const awsGlueConfig = document.getElementById('awsGlueConfig');
+            
+            const currentProviderBadge = document.getElementById('currentProviderBadge');
+            const currentUrlInfo = document.getElementById('currentUrlInfo');
+            const currentAwsInfo = document.getElementById('currentAwsInfo');
+
+            let selectedProvider = 'None';
+            if (providerKarapace && providerKarapace.checked) selectedProvider = 'Karapace';
+            else if (providerAwsGlue && providerAwsGlue.checked) selectedProvider = 'AwsGlue';
+            else if (providerConfluent && providerConfluent.checked) selectedProvider = 'Confluent';
+            else if (providerNone && providerNone.checked) selectedProvider = 'None';
+
+            // Show/hide provider-specific configuration
+            if (karapaceConfluentConfig) {
+                karapaceConfluentConfig.style.display = (selectedProvider === 'Karapace' || selectedProvider === 'Confluent') ? 'block' : 'none';
+            }
+            if (confluentCredentials) {
+                confluentCredentials.style.display = selectedProvider === 'Confluent' ? 'block' : 'none';
+            }
+            if (awsGlueConfig) {
+                awsGlueConfig.style.display = selectedProvider === 'AwsGlue' ? 'block' : 'none';
+            }
+
+            // Update current provider info
+            if (currentProviderBadge) {
+                currentProviderBadge.textContent = selectedProvider;
+                currentProviderBadge.className = selectedProvider === 'None' ? 'badge bg-secondary' : 'badge bg-success';
+            }
+            if (currentUrlInfo) {
+                currentUrlInfo.style.display = (selectedProvider === 'Karapace' || selectedProvider === 'Confluent') ? 'block' : 'none';
+            }
+            if (currentAwsInfo) {
+                currentAwsInfo.style.display = selectedProvider === 'AwsGlue' ? 'block' : 'none';
+            }
+        }
+
+        // Update on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            updateKafkaToggleState();
+            updateSerializationUI();
+            updateJobRepositoryModeUI();
+            
+            // Add event listeners for serialization
+            document.getElementById('formatJson').addEventListener('change', updateSerializationUI);
+            document.getElementById('formatAvro').addEventListener('change', updateSerializationUI);
+            document.getElementById('useSchemaRegistry').addEventListener('change', updateSerializationUI);
+            
+            // Add event listeners for schema registry provider selection
+            const providerRadios = document.querySelectorAll('input[name="SchemaRegistryProvider"]');
+            providerRadios.forEach(radio => {
+                radio.addEventListener('change', updateSchemaRegistryProviderUI);
+            });
+            
+            // Add event listeners for job repository mode
+            const modeInMemory = document.getElementById('modeInMemory');
+            const modeDatabase = document.getElementById('modeDatabase');
+            if (modeInMemory) modeInMemory.addEventListener('change', updateJobRepositoryModeUI);
+            if (modeDatabase) modeDatabase.addEventListener('change', updateJobRepositoryModeUI);
+        });
+        
+        // Update when strategy changes
+        document.querySelectorAll('input[name="SyncStrategy"]').forEach(radio => {
+            radio.addEventListener('change', updateKafkaToggleState);
+        });
+    </script>
+}

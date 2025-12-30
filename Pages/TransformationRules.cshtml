@@ -1,0 +1,503 @@
+@page
+@model UserManagementService.Pages.TransformationRulesModel
+@{
+    ViewData["Title"] = "Data Transformation Rules";
+}
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="display-4">Data Transformation Rules</h1>
+            <p class="lead">Configure field-level transformation rules for entity types</p>
+        </div>
+    </div>
+
+    <!-- Entity Type Selection -->
+    <div class="row mb-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <label class="form-label"><i class="bi bi-tag"></i> Select Entity Type</label>
+                    <select id="entityTypeSelect" class="form-select" onchange="loadRules()">
+                        <option value="">-- Select Entity Type --</option>
+                        <option value="User">User</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-body">
+                    <button id="addRuleBtn" class="btn btn-primary" onclick="showRuleModal()" disabled>
+                        <i class="bi bi-plus-circle"></i> Add Rule
+                    </button>
+                    <button class="btn btn-outline-secondary ms-2" onclick="validateConfig()" id="validateBtn" disabled>
+                        <i class="bi bi-check-circle"></i> Validate Config
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rules Table -->
+    <div class="row" id="rulesSection" style="display: none;">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">Transformation Rules</h5>
+                </div>
+                <div class="card-body">
+                    <div id="loadingIndicator" class="text-center py-5" style="display: none;">
+                        <div class="spinner-border text-primary"></div>
+                        <p class="mt-2">Loading rules...</p>
+                    </div>
+
+                    <div id="errorMessage" class="alert alert-danger" style="display: none;"></div>
+
+                    <div id="rulesTable" style="display: none;">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead>
+                                    <tr>
+                                        <th>Priority</th>
+                                        <th>Rule Name</th>
+                                        <th>Field</th>
+                                        <th>Type</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rulesTableBody">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div id="emptyState" style="display: none;">
+                        <div class="text-center py-5 text-muted">
+                            <i class="bi bi-inbox" style="font-size: 3rem;"></i>
+                            <p class="mt-3">No rules configured. Click "Add Rule" to create one.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create/Edit Rule Modal -->
+<div class="modal fade" id="ruleModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="ruleModalTitle">Create Rule</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="ruleForm">
+                    <input type="hidden" id="ruleId">
+                    <input type="hidden" id="ruleEntityType">
+
+                    <div class="mb-3">
+                        <label class="form-label">Rule Name *</label>
+                        <input type="text" class="form-control" id="ruleName" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Field Name *</label>
+                        <select class="form-select" id="fieldName" required>
+                            <option value="">-- Select Field --</option>
+                        </select>
+                        <small class="text-muted">Select the field to transform from the entity schema</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Rule Type *</label>
+                        <select class="form-select" id="ruleType" onchange="updateRuleFields()" required>
+                            <option value="">-- Select Type --</option>
+                            <option value="Replace">Replace - Simple text replacement</option>
+                            <option value="RegexReplace">Regex Replace - Pattern-based replacement</option>
+                            <option value="Format">Format - String formatting</option>
+                            <option value="Lookup">Lookup - JSON lookup table</option>
+                            <option value="CustomScript">Custom Script - JavaScript execution</option>
+                        </select>
+                    </div>
+
+                    <!-- Conditional fields based on rule type -->
+                    <div id="replaceFields" style="display: none;">
+                        <div class="mb-3">
+                            <label class="form-label">Source Pattern</label>
+                            <input type="text" class="form-control" id="sourcePattern">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Target Pattern</label>
+                            <input type="text" class="form-control" id="targetPattern">
+                        </div>
+                    </div>
+
+                    <div id="lookupFields" style="display: none;">
+                        <div class="mb-3">
+                            <label class="form-label">Lookup Table (JSON)</label>
+                            <textarea class="form-control" id="lookupTableJson" rows="6" style="font-family: monospace;"></textarea>
+                            <small class="text-muted">Example: {"key1": "value1", "key2": "value2"}</small>
+                        </div>
+                    </div>
+
+                    <div id="scriptFields" style="display: none;">
+                        <div class="mb-3">
+                            <label class="form-label">Custom Script (JavaScript)</label>
+                            <textarea class="form-control" id="customScript" rows="8" style="font-family: monospace;"></textarea>
+                            <details class="mt-2">
+                                <summary class="text-primary" style="cursor: pointer;">Script Help & Examples</summary>
+                                <div class="mt-2 p-2 bg-light rounded">
+                                    <p><strong>Available context:</strong></p>
+                                    <ul>
+                                        <li><code>data</code> - The entity data object</li>
+                                        <li><code>field</code> - Current field value</li>
+                                    </ul>
+                                    <p><strong>Example:</strong></p>
+                                    <pre>// Uppercase transformation
+return field.toUpperCase();
+
+// Combine fields
+return data.FirstName + ' ' + data.LastName;
+
+// Conditional logic
+if (data.Country === 'US') {
+  return field.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3');
+}
+return field;</pre>
+                                </div>
+                            </details>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Script Language</label>
+                            <select class="form-select" id="scriptLanguage">
+                                <option value="JavaScript">JavaScript</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Priority</label>
+                        <input type="number" class="form-control" id="priority" value="100" min="1">
+                        <small class="text-muted">Lower values execute first</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Status</label>
+                        <select class="form-select" id="isActive">
+                            <option value="true">Active</option>
+                            <option value="false">Inactive</option>
+                        </select>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveRule()">Save Rule</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Validation Results Modal -->
+<div class="modal fade" id="validationModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Configuration Validation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body" id="validationResults">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+let currentEntityType = '';
+let editingRuleId = null;
+
+function loadRules() {
+    const select = document.getElementById('entityTypeSelect');
+    currentEntityType = select.value;
+
+    document.getElementById('addRuleBtn').disabled = !currentEntityType;
+    document.getElementById('validateBtn').disabled = !currentEntityType;
+
+    if (!currentEntityType) {
+        document.getElementById('rulesSection').style.display = 'none';
+        return;
+    }
+
+    document.getElementById('rulesSection').style.display = 'block';
+    document.getElementById('loadingIndicator').style.display = 'block';
+    document.getElementById('errorMessage').style.display = 'none';
+    document.getElementById('rulesTable').style.display = 'none';
+    document.getElementById('emptyState').style.display = 'none';
+
+    fetch(`/api/transformation/rules/${currentEntityType}`)
+        .then(r => r.json())
+        .then(rules => {
+            document.getElementById('loadingIndicator').style.display = 'none';
+
+            if (rules.length === 0) {
+                document.getElementById('emptyState').style.display = 'block';
+            } else {
+                renderRulesTable(rules);
+                document.getElementById('rulesTable').style.display = 'block';
+            }
+        })
+        .catch(err => {
+            document.getElementById('loadingIndicator').style.display = 'none';
+            document.getElementById('errorMessage').textContent = err.message;
+            document.getElementById('errorMessage').style.display = 'block';
+        });
+}
+
+function renderRulesTable(rules) {
+    const tbody = document.getElementById('rulesTableBody');
+    tbody.innerHTML = '';
+
+    rules.sort((a, b) => a.priority - b.priority);
+
+    rules.forEach(rule => {
+        // Parse configuration to get field name
+        let fieldName = '';
+        try {
+            const config = JSON.parse(rule.configuration || '{}');
+            fieldName = config.fieldName || '';
+        } catch (e) {
+            console.error('Error parsing configuration for rule', rule.id, e);
+        }
+        
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${rule.priority}</td>
+            <td>${escapeHtml(rule.ruleName)}</td>
+            <td><code>${escapeHtml(fieldName)}</code></td>
+            <td><span class="badge bg-info">${rule.ruleType}</span></td>
+            <td>${rule.isActive ? '<span class="badge bg-success">Active</span>' : '<span class="badge bg-secondary">Inactive</span>'}</td>
+            <td>
+                <button class="btn btn-sm btn-outline-primary" onclick="editRule(${rule.id})">
+                    <i class="bi bi-pencil"></i>
+                </button>
+                <button class="btn btn-sm btn-outline-danger" onclick="deleteRule(${rule.id})">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        `;
+        tbody.appendChild(row);
+    });
+}
+
+function showRuleModal() {
+    editingRuleId = null;
+    document.getElementById('ruleModalTitle').textContent = 'Create Rule';
+    document.getElementById('ruleForm').reset();
+    document.getElementById('ruleId').value = '';
+    document.getElementById('ruleEntityType').value = currentEntityType;
+
+    // Populate field dropdown
+    populateFieldDropdown();
+
+    updateRuleFields();
+
+    const modal = new bootstrap.Modal(document.getElementById('ruleModal'));
+    modal.show();
+}
+
+function editRule(id) {
+    fetch(`/api/transformation/rules/detail/${id}`)
+        .then(r => r.json())
+        .then(rule => {
+            editingRuleId = id;
+            document.getElementById('ruleModalTitle').textContent = 'Edit Rule';
+            document.getElementById('ruleId').value = rule.id;
+            document.getElementById('ruleEntityType').value = rule.entityType;
+            document.getElementById('ruleName').value = rule.ruleName;
+            document.getElementById('ruleType').value = rule.ruleType;
+            document.getElementById('priority').value = rule.priority;
+            document.getElementById('isActive').value = rule.isActive.toString();
+
+            // Parse configuration JSON
+            let config = {};
+            try {
+                config = JSON.parse(rule.configuration || '{}');
+            } catch (e) {
+                console.error('Error parsing configuration:', e);
+            }
+
+            // Populate field dropdown first
+            populateFieldDropdown();
+
+            // Wait a bit for dropdown to populate, then set value
+            setTimeout(() => {
+                document.getElementById('fieldName').value = config.fieldName || '';
+            }, 100);
+
+            document.getElementById('sourcePattern').value = config.sourcePattern || '';
+            document.getElementById('targetPattern').value = config.targetPattern || '';
+            document.getElementById('lookupTableJson').value = config.lookupTable ? JSON.stringify(config.lookupTable, null, 2) : '';
+            document.getElementById('customScript').value = config.script || '';
+            document.getElementById('scriptLanguage').value = config.scriptLanguage || 'JavaScript';
+
+            updateRuleFields();
+
+            const modal = new bootstrap.Modal(document.getElementById('ruleModal'));
+            modal.show();
+        })
+        .catch(err => alert('Error loading rule: ' + err.message));
+}
+
+function updateRuleFields() {
+    const type = document.getElementById('ruleType').value;
+
+    document.getElementById('replaceFields').style.display =
+        (type === 'Replace' || type === 'RegexReplace') ? 'block' : 'none';
+    document.getElementById('lookupFields').style.display =
+        type === 'Lookup' ? 'block' : 'none';
+    document.getElementById('scriptFields').style.display =
+        type === 'CustomScript' ? 'block' : 'none';
+}
+
+async function saveRule() {
+    const ruleType = document.getElementById('ruleType').value;
+    const fieldName = document.getElementById('fieldName').value;
+    
+    // Build configuration object based on rule type
+    let configuration = { fieldName: fieldName };
+    
+    if (ruleType === 'Replace' || ruleType === 'RegexReplace') {
+        configuration.sourcePattern = document.getElementById('sourcePattern').value;
+        configuration.targetPattern = document.getElementById('targetPattern').value;
+    } else if (ruleType === 'Lookup') {
+        const lookupJson = document.getElementById('lookupTableJson').value;
+        try {
+            configuration.lookupTable = JSON.parse(lookupJson || '{}');
+        } catch (e) {
+            alert('Invalid JSON in lookup table');
+            return;
+        }
+    } else if (ruleType === 'CustomScript') {
+        configuration.script = document.getElementById('customScript').value;
+        configuration.scriptLanguage = document.getElementById('scriptLanguage').value;
+    }
+    
+    const rule = {
+        id: editingRuleId || 0,
+        entityType: currentEntityType,
+        ruleName: document.getElementById('ruleName').value,
+        ruleType: ruleType,
+        configuration: JSON.stringify(configuration),
+        priority: parseInt(document.getElementById('priority').value),
+        isActive: document.getElementById('isActive').value === 'true'
+    };
+
+    try {
+        // Always use POST - the API handles both create and update
+        const response = await fetch('/api/transformation/rules', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(rule)
+        });
+
+        if (!response.ok) throw new Error('Failed to save rule');
+
+        bootstrap.Modal.getInstance(document.getElementById('ruleModal')).hide();
+        loadRules();
+    } catch (err) {
+        alert('Error saving rule: ' + err.message);
+    }
+}
+
+async function deleteRule(id) {
+    if (!confirm('Delete this rule?')) return;
+
+    try {
+        const response = await fetch(`/api/transformation/rules/${id}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error('Failed to delete rule');
+        loadRules();
+    } catch (err) {
+        alert('Error deleting rule: ' + err.message);
+    }
+}
+
+async function validateConfig() {
+    try {
+        const response = await fetch(`/api/transformation-debug/validate?entityType=${currentEntityType}`);
+        if (!response.ok) throw new Error('Failed to validate config');
+
+        const result = await response.json();
+        const content = document.getElementById('validationResults');
+
+        let html = `
+            <div class="alert ${result.isValid ? 'alert-success' : 'alert-danger'}">
+                <h6>${result.isValid ? '✓ Configuration is valid' : '✗ Configuration has errors'}</h6>
+            </div>
+            <p><strong>Mode:</strong> ${result.configMode || 'N/A'}</p>
+            <p><strong>Rules:</strong> ${result.ruleCount}</p>
+            <p><strong>Service Health:</strong> ${result.serviceHealthy ? '<span class="badge bg-success">Healthy</span>' : '<span class="badge bg-danger">Unhealthy</span>'}</p>
+        `;
+
+        if (result.errors.length > 0) {
+            html += '<div class="alert alert-danger"><strong>Errors:</strong><ul>';
+            result.errors.forEach(e => html += `<li>${escapeHtml(e)}</li>`);
+            html += '</ul></div>';
+        }
+
+        if (result.warnings.length > 0) {
+            html += '<div class="alert alert-warning"><strong>Warnings:</strong><ul>';
+            result.warnings.forEach(w => html += `<li>${escapeHtml(w)}</li>`);
+            html += '</ul></div>';
+        }
+
+        content.innerHTML = html;
+
+        const modal = new bootstrap.Modal(document.getElementById('validationModal'));
+        modal.show();
+    } catch (err) {
+        alert('Error validating config: ' + err.message);
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+/**
+ * Populate field dropdown from entity schema
+ */
+function populateFieldDropdown() {
+    const fieldSelect = document.getElementById('fieldName');
+    if (!fieldSelect || !currentEntityType) return;
+
+    // Fetch entity schema fields
+    fetch(`/api/fieldmapping/schema/${currentEntityType}`)
+        .then(response => {
+            if (!response.ok) throw new Error('Failed to load schema');
+            return response.json();
+        })
+        .then(schema => {
+            fieldSelect.innerHTML = '<option value="">-- Select Field --</option>';
+            schema.forEach(field => {
+                const option = document.createElement('option');
+                option.value = field.fieldName;
+                option.textContent = `${field.displayName} (${field.fieldType})`;
+                fieldSelect.appendChild(option);
+            });
+        })
+        .catch(error => {
+            console.error('Error loading fields:', error);
+            fieldSelect.innerHTML = '<option value="">-- Error loading fields --</option>';
+        });
+}
+</script>
+}

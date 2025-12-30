@@ -1,0 +1,358 @@
+@page
+@model FieldMappingsModel
+@{
+    ViewData["Title"] = "Field Mappings";
+    Layout = "_Layout";
+}
+
+<div class="container-fluid mt-5">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="display-5">
+                <i class="bi bi-diagram-3"></i>
+                Schema Mapping Configuration
+            </h1>
+            <p class="text-muted">Map local entity schemas to Kafka schema registry subjects</p>
+        </div>
+    </div>
+
+    <!-- Schema Pairs List -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="bi bi-list-columns"></i>
+                        Schema Mapping Pairs
+                    </h5>
+                    <button class="btn btn-light btn-sm" id="addPairBtn">
+                        <i class="bi bi-plus-circle"></i>
+                        New Schema Pair
+                    </button>
+                </div>
+                <div class="card-body p-0">
+                    <div id="schemaPairsList" class="list-group list-group-flush">
+                        <div class="list-group-item text-center text-muted py-4">
+                            <i class="bi bi-inbox display-4"></i>
+                            <p class="mt-2">No schema pairs configured yet</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Field Mapping Visualizer -->
+    <div id="mappingVisualizer" class="row" style="display: none;">
+        <div class="col-12">
+            <div class="card shadow-sm">
+                <div class="card-header bg-success text-white d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="mb-0">
+                            <i class="bi bi-bezier"></i>
+                            <span id="currentPairTitle">Field Mappings</span>
+                        </h5>
+                        <small id="currentPairSubtitle" class="opacity-75"></small>
+                    </div>
+                    <div class="btn-group">
+                        <button class="btn btn-light btn-sm" id="addMappingBtn">
+                            <i class="bi bi-plus"></i>
+                            Add Mapping
+                        </button>
+                        <button class="btn btn-outline-light btn-sm" id="closeMappingViewerBtn">
+                            <i class="bi bi-x-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="mapping-canvas-container">
+                        <div class="row g-0">
+                            <!-- Source Schema Column -->
+                            <div class="col-5 border-end">
+                                <div class="schema-column p-3">
+                                    <div class="text-center mb-3">
+                                        <span class="badge bg-info">Source: Local Entity</span>
+                                        <h6 id="sourceEntityName" class="mt-2"></h6>
+                                    </div>
+                                    <div id="sourceFieldsList" class="field-list"></div>
+                                </div>
+                            </div>
+
+                            <!-- Connection Canvas -->
+                            <div class="col-2 position-relative" style="min-height: 400px;">
+                                <svg id="connectionCanvas" class="w-100 h-100 position-absolute" style="pointer-events: none; top: 0; left: 0;">
+                                    <!-- Connection lines will be drawn here -->
+                                </svg>
+                            </div>
+
+                            <!-- Target Schema Column -->
+                            <div class="col-5 border-start">
+                                <div class="schema-column p-3">
+                                    <div class="text-center mb-3">
+                                        <span class="badge bg-warning text-dark">Target: Kafka Schema</span>
+                                        <h6 id="targetSchemaName" class="mt-2"></h6>
+                                    </div>
+                                    <div id="targetFieldsList" class="field-list"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Schema Pair Modal -->
+<div class="modal fade" id="schemaPairModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="bi bi-plus-circle"></i>
+                    Add Schema Mapping Pair
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <ul class="nav nav-tabs mb-3" id="schemaPairTabs" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="existingTab" data-bs-toggle="tab" data-bs-target="#existingSchemaPanel" type="button" role="tab">
+                            <i class="bi bi-diagram-2"></i>
+                            Link Existing Schema
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="generateTab" data-bs-toggle="tab" data-bs-target="#generateSchemaPanel" type="button" role="tab">
+                            <i class="bi bi-magic"></i>
+                            Generate from Local
+                        </button>
+                    </li>
+                </ul>
+
+                <!-- Link Existing Schema Tab -->
+                <div class="tab-content" id="schemaPairTabContent">
+                    <div class="tab-pane fade show active" id="existingSchemaPanel" role="tabpanel">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Source Entity Type</label>
+                            <select id="pairSourceEntity" class="form-select">
+                                <option value="">-- Select Local Entity --</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Target Kafka Schema Subject</label>
+                            <select id="pairTargetSchema" class="form-select">
+                                <option value="">-- Select Existing Kafka Schema --</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Generate from Local Schema Tab -->
+                    <div class="tab-pane fade" id="generateSchemaPanel" role="tabpanel">
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Source Entity Type</label>
+                            <select id="generateSourceEntity" class="form-select">
+                                <option value="">-- Select Local Entity to Generate From --</option>
+                            </select>
+                        </div>
+                        <div class="alert alert-info" id="generateHelpText" style="display: none;">
+                            <i class="bi bi-info-circle"></i>
+                            <strong>What happens next:</strong>
+                            <ul class="mb-0 mt-2">
+                                <li>A new external schema will be generated from your local entity's fields</li>
+                                <li>The schema will be created with "Pending" status (not yet registered)</li>
+                                <li>You'll be taken to field mapping to refine and add target fields</li>
+                            </ul>
+                        </div>
+                        <div class="mb-3" id="generatedSchemaPreview" style="display: none;">
+                            <label class="form-label fw-bold">Generated Schema Preview</label>
+                            <div class="alert alert-secondary">
+                                <small>
+                                    <strong>Schema Name:</strong> <span id="generatedSchemaName"></span><br>
+                                    <strong>Field Count:</strong> <span id="generatedFieldCount"></span><br>
+                                    <strong>Fields:</strong> <span id="generatedFieldsList"></span>
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="createPairBtn" style="display: none;">Create Pair</button>
+                <button type="button" class="btn btn-success" id="generateAndMapBtn" style="display: none;">
+                    <i class="bi bi-sparkles"></i>
+                    Generate & Map Fields
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Mapping Modal -->
+<div class="modal fade" id="mappingModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="mappingModalLabel">Add Field Mapping</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="sourceFieldSelect" class="form-label fw-bold">Source Field</label>
+                    <select id="sourceFieldSelect" class="form-select">
+                        <option value="">-- Select Source Field --</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label for="targetFieldSelect" class="form-label fw-bold">Target Field *</label>
+                    <select id="targetFieldSelect" class="form-select">
+                        <option value="">-- Select Target Field --</option>
+                    </select>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Mapping Type *</label>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="mappingType" id="mappingTypeDirect" value="direct" checked>
+                        <label class="form-check-label" for="mappingTypeDirect">
+                            <strong>Direct</strong> - Copy field as-is
+                        </label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="mappingType" id="mappingTypeRule" value="rule">
+                        <label class="form-check-label" for="mappingTypeRule">
+                            <strong>Transformation Rule</strong> - Apply transformation
+                        </label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="mappingType" id="mappingTypeCalculated" value="calculated">
+                        <label class="form-check-label" for="mappingTypeCalculated">
+                            <strong>Calculated</strong> - Use expression
+                        </label>
+                    </div>
+                </div>
+
+                <div id="ruleSelectContainer" class="mb-3" style="display: none;">
+                    <label for="transformationRuleSelect" class="form-label fw-bold">Transformation Rule</label>
+                    <select id="transformationRuleSelect" class="form-select">
+                        <option value="">-- Select Rule --</option>
+                    </select>
+                </div>
+
+                <div id="expressionContainer" class="mb-3" style="display: none;">
+                    <label for="mappingRuleInput" class="form-label fw-bold">Expression</label>
+                    <textarea id="mappingRuleInput" class="form-control font-monospace" rows="5"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="saveMappingBtn">Save Mapping</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <style>
+        .mapping-canvas-container {
+            min-height: 400px;
+            background: #f8f9fa;
+            position: relative;
+        }
+
+        .schema-column {
+            background: white;
+            height: 100%;
+        }
+
+        .field-list {
+            overflow-y: auto;
+            position: relative;
+        }
+
+        #mappingVisualizer .card-body {
+            max-height: calc(100vh - 400px);
+            overflow: hidden;
+        }
+
+        #mappingVisualizer .mapping-canvas-container {
+            height: calc(100vh - 400px);
+        }
+
+        #mappingVisualizer .field-list {
+            max-height: calc(100vh - 450px);
+        }
+
+        .field-item {
+            padding: 12px;
+            margin-bottom: 8px;
+            background: #f8f9fa;
+            border: 2px solid transparent;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            position: relative;
+        }
+
+        .field-item:hover {
+            background: #e9ecef;
+            border-color: #0d6efd;
+        }
+
+        .field-item.mapped {
+            background: #d1e7dd;
+            border-color: #198754;
+        }
+
+        .field-item.selected {
+            background: #cfe2ff;
+            border-color: #0d6efd;
+            box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+        }
+
+        .connection-line {
+            stroke-width: 2;
+            fill: none;
+            transition: all 0.2s;
+        }
+
+        .connection-line.direct {
+            stroke: #198754;
+        }
+
+        .connection-line.rule {
+            stroke: #6f42c1;
+        }
+
+        .connection-line.calculated {
+            stroke: #fd7e14;
+        }
+
+        .connection-line:hover {
+            stroke-width: 3;
+        }
+
+        .schema-pair-item {
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .schema-pair-item:hover {
+            background: #f8f9fa !important;
+        }
+
+        .schema-pair-item.active {
+            background: #cfe2ff !important;
+            border-left: 4px solid #0d6efd !important;
+        }
+    </style>
+    <script src="~/js/field-mappings.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            FieldMappings.initialize();
+        });
+    </script>
+}

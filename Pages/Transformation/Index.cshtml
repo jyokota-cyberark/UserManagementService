@@ -1,0 +1,322 @@
+@page
+@model UserManagementService.Pages.Transformation.IndexModel
+@{
+    ViewData["Title"] = "Transformation Configuration";
+}
+
+<div class="container mt-4">
+    <h2>Transformation Configuration</h2>
+
+    <div class="alert alert-info">
+        <strong>Transformation System Status:</strong>
+        <span id="health-status" class="badge bg-secondary">Checking...</span>
+    </div>
+
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="config-tab" data-bs-toggle="tab" data-bs-target="#config" type="button" role="tab">Configuration</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="rules-tab" data-bs-toggle="tab" data-bs-target="#rules" type="button" role="tab">Rules</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="queue-tab" data-bs-toggle="tab" data-bs-target="#queue" type="button" role="tab">Job Queue <span id="queue-count-badge" class="badge bg-warning">0</span></button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button" role="tab">History</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="stats-tab" data-bs-toggle="tab" data-bs-target="#stats" type="button" role="tab">Statistics</button>
+        </li>
+    </ul>
+
+    <div class="tab-content">
+        <!-- Configuration Tab -->
+        <div class="tab-pane fade show active" id="config" role="tabpanel">
+            <h4>Entity Type Configurations</h4>
+            <button class="btn btn-primary mb-3" onclick="loadConfigurations()">Refresh</button>
+            <div id="config-list"></div>
+        </div>
+
+        <!-- Rules Tab -->
+        <div class="tab-pane fade" id="rules" role="tabpanel">
+            <h4>Transformation Rules</h4>
+            <div class="mb-3">
+                <label>Entity Type:</label>
+                <select id="rule-entity-type" class="form-select" onchange="loadRules()">
+                    <option value="User">User</option>
+                    <option value="Application">Application</option>
+                </select>
+            </div>
+            <button class="btn btn-primary mb-3" onclick="loadRules()">Refresh</button>
+            <div id="rules-list"></div>
+        </div>
+
+        <!-- Queue Tab -->
+        <div class="tab-pane fade" id="queue" role="tabpanel">
+            <h4>Queued Transformation Jobs</h4>
+            <button class="btn btn-primary mb-3" onclick="loadQueue()">Refresh</button>
+            <button class="btn btn-success mb-3" onclick="processQueue()">Process Queue Now</button>
+            <div id="queue-list"></div>
+        </div>
+
+        <!-- History Tab -->
+        <div class="tab-pane fade" id="history" role="tabpanel">
+            <h4>Transformation History</h4>
+            <div class="mb-3">
+                <label>Entity Type:</label>
+                <select id="history-entity-type" class="form-select" onchange="loadHistory()">
+                    <option value="">All</option>
+                    <option value="User">User</option>
+                    <option value="Application">Application</option>
+                </select>
+            </div>
+            <button class="btn btn-primary mb-3" onclick="loadHistory()">Refresh</button>
+            <div id="history-list"></div>
+        </div>
+
+        <!-- Statistics Tab -->
+        <div class="tab-pane fade" id="stats" role="tabpanel">
+            <h4>Transformation Statistics</h4>
+            <button class="btn btn-primary mb-3" onclick="loadStatistics()">Refresh</button>
+            <div id="stats-display"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    // Check health on page load
+    $(document).ready(function() {
+        checkHealth();
+        loadConfigurations();
+        loadQueueCount();
+    });
+
+    async function checkHealth() {
+        try {
+            const response = await fetch('/api/transformation/health');
+            const data = await response.json();
+            const badge = $('#health-status');
+            if (data.healthy) {
+                badge.removeClass('bg-secondary bg-danger').addClass('bg-success').text('Healthy');
+            } else {
+                badge.removeClass('bg-secondary bg-success').addClass('bg-danger').text('Unhealthy');
+            }
+        } catch (error) {
+            $('#health-status').removeClass('bg-secondary bg-success').addClass('bg-danger').text('Error');
+        }
+    }
+
+    async function loadConfigurations() {
+        try {
+            const response = await fetch('/api/transformation/config');
+            const configs = await response.json();
+
+            let html = '<table class="table table-striped"><thead><tr><th>Entity Type</th><th>Enabled</th><th>Mode</th><th>Rule Storage</th><th>Actions</th></tr></thead><tbody>';
+
+            configs.forEach(config => {
+                html += `<tr>
+                    <td>${config.entityType}</td>
+                    <td><span class="badge ${config.enabled ? 'bg-success' : 'bg-secondary'}">${config.enabled ? 'Enabled' : 'Disabled'}</span></td>
+                    <td>${config.mode}</td>
+                    <td>${config.ruleStorage}</td>
+                    <td><button class="btn btn-sm btn-info" onclick="viewConfig('${config.entityType}')">View</button></td>
+                </tr>`;
+            });
+
+            html += '</tbody></table>';
+            $('#config-list').html(html);
+        } catch (error) {
+            $('#config-list').html('<div class="alert alert-danger">Error loading configurations</div>');
+        }
+    }
+
+    async function loadRules() {
+        const entityType = $('#rule-entity-type').val();
+        try {
+            const response = await fetch(`/api/transformation/rules/${entityType}`);
+            const rules = await response.json();
+
+            let html = '<table class="table table-striped"><thead><tr><th>Rule Name</th><th>Type</th><th>Priority</th><th>Active</th><th>Actions</th></tr></thead><tbody>';
+
+            if (rules.length === 0) {
+                html += '<tr><td colspan="5" class="text-center">No rules found for this entity type</td></tr>';
+            } else {
+                rules.forEach(rule => {
+                    html += `<tr>
+                        <td>${rule.ruleName}</td>
+                        <td>${rule.ruleType}</td>
+                        <td>${rule.priority}</td>
+                        <td><span class="badge ${rule.isActive ? 'bg-success' : 'bg-secondary'}">${rule.isActive ? 'Active' : 'Inactive'}</span></td>
+                        <td><button class="btn btn-sm btn-danger" onclick="deleteRule(${rule.id})">Delete</button></td>
+                    </tr>`;
+                });
+            }
+
+            html += '</tbody></table>';
+            $('#rules-list').html(html);
+        } catch (error) {
+            $('#rules-list').html('<div class="alert alert-danger">Error loading rules</div>');
+        }
+    }
+
+    async function loadQueue() {
+        try {
+            const response = await fetch('/api/transformation/queue?limit=50');
+            const jobs = await response.json();
+
+            let html = '<table class="table table-striped"><thead><tr><th>Entity Type</th><th>Entity ID</th><th>Status</th><th>Retry Count</th><th>Created</th></tr></thead><tbody>';
+
+            if (jobs.length === 0) {
+                html += '<tr><td colspan="5" class="text-center">No queued jobs</td></tr>';
+            } else {
+                jobs.forEach(job => {
+                    html += `<tr>
+                        <td>${job.entityType}</td>
+                        <td>${job.entityId}</td>
+                        <td><span class="badge bg-warning">${job.status}</span></td>
+                        <td>${job.retryCount}</td>
+                        <td>${new Date(job.createdAt).toLocaleString()}</td>
+                    </tr>`;
+                });
+            }
+
+            html += '</tbody></table>';
+            $('#queue-list').html(html);
+        } catch (error) {
+            $('#queue-list').html('<div class="alert alert-danger">Error loading queue</div>');
+        }
+    }
+
+    async function loadQueueCount() {
+        try {
+            const response = await fetch('/api/transformation/queue/count');
+            const data = await response.json();
+            $('#queue-count-badge').text(data.count);
+        } catch (error) {
+            console.error('Error loading queue count', error);
+        }
+    }
+
+    async function processQueue() {
+        try {
+            const response = await fetch('/api/transformation/queue/process', { method: 'POST' });
+            const data = await response.json();
+            alert(data.message);
+            loadQueue();
+            loadQueueCount();
+        } catch (error) {
+            alert('Error processing queue');
+        }
+    }
+
+    async function loadHistory() {
+        const entityType = $('#history-entity-type').val();
+        const url = entityType ? `/api/transformation/history?entityType=${entityType}&limit=50` : '/api/transformation/history?limit=50';
+
+        try {
+            const response = await fetch(url);
+            const history = await response.json();
+
+            let html = '<table class="table table-striped"><thead><tr><th>Entity Type</th><th>Entity ID</th><th>Mode</th><th>Success</th><th>Duration (ms)</th><th>Timestamp</th></tr></thead><tbody>';
+
+            if (history.length === 0) {
+                html += '<tr><td colspan="6" class="text-center">No history found</td></tr>';
+            } else {
+                history.forEach(item => {
+                    html += `<tr>
+                        <td>${item.entityType}</td>
+                        <td>${item.entityId}</td>
+                        <td>${item.mode}</td>
+                        <td><span class="badge ${item.success ? 'bg-success' : 'bg-danger'}">${item.success ? 'Success' : 'Failed'}</span></td>
+                        <td>${item.transformationDuration}</td>
+                        <td>${new Date(item.createdAt).toLocaleString()}</td>
+                    </tr>`;
+                });
+            }
+
+            html += '</tbody></table>';
+            $('#history-list').html(html);
+        } catch (error) {
+            $('#history-list').html('<div class="alert alert-danger">Error loading history</div>');
+        }
+    }
+
+    async function loadStatistics() {
+        try {
+            const response = await fetch('/api/transformation/statistics');
+            const stats = await response.json();
+
+            let html = `
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Total Transformations</h5>
+                                <p class="card-text display-6">${stats.totalTransformations}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Successful</h5>
+                                <p class="card-text display-6 text-success">${stats.successfulTransformations}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Failed</h5>
+                                <p class="card-text display-6 text-danger">${stats.failedTransformations}</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Queued Jobs</h5>
+                                <p class="card-text display-6 text-warning">${stats.queuedJobs}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-md-12">
+                        <div class="card">
+                            <div class="card-body">
+                                <h5 class="card-title">Average Duration</h5>
+                                <p class="card-text">${stats.averageDurationMs.toFixed(2)} ms</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            $('#stats-display').html(html);
+        } catch (error) {
+            $('#stats-display').html('<div class="alert alert-danger">Error loading statistics</div>');
+        }
+    }
+
+    async function deleteRule(ruleId) {
+        if (!confirm('Are you sure you want to delete this rule?')) return;
+
+        try {
+            const response = await fetch(`/api/transformation/rules/${ruleId}`, { method: 'DELETE' });
+            if (response.ok) {
+                alert('Rule deleted successfully');
+                loadRules();
+            }
+        } catch (error) {
+            alert('Error deleting rule');
+        }
+    }
+
+    function viewConfig(entityType) {
+        window.location.href = `/Transformation/Config?entityType=${entityType}`;
+    }
+</script>
+}

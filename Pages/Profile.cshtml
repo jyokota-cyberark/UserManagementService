@@ -1,0 +1,290 @@
+@page
+@model UserManagementService.Pages.ProfileModel
+@{
+    ViewData["Title"] = "Profile";
+    Layout = "_Layout";
+}
+
+@section Styles {
+    <style>
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        h1 {
+            font-size: 28px;
+            color: #2d3748;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .card h2 {
+            font-size: 20px;
+            color: #2d3748;
+            margin-bottom: 16px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            color: #2d3748;
+            font-weight: 500;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        input:disabled {
+            background: #f7fafc;
+            color: #a0aec0;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .btn-secondary {
+            background: #718096;
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            background: #4a5568;
+        }
+
+        .alert {
+            padding: 12px 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+
+        .alert-danger {
+            background: #fed7d7;
+            color: #c53030;
+            border: 1px solid #fc8181;
+        }
+
+        .alert-success {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 1px solid #68d391;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .info-row:last-child {
+            border-bottom: none;
+        }
+
+        .info-label {
+            font-weight: 500;
+            color: #718096;
+        }
+
+        .info-value {
+            color: #2d3748;
+        }
+
+        .security-question-group {
+            background: #f7fafc;
+            padding: 16px;
+            border-radius: 6px;
+            margin-bottom: 16px;
+        }
+
+        .security-question-group h3 {
+            font-size: 14px;
+            color: #4a5568;
+            margin-bottom: 12px;
+        }
+    </style>
+}
+
+<div class="header">
+    <h1>Profile Settings</h1>
+</div>
+
+@if (!string.IsNullOrEmpty(Model.ErrorMessage))
+{
+    <div class="alert alert-danger">
+        @Model.ErrorMessage
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(Model.SuccessMessage))
+{
+    <div class="alert alert-success">
+        @Html.Raw(Model.SuccessMessage)
+    </div>
+}
+
+        <div class="card">
+            <h2>User Information</h2>
+            <div class="info-row">
+                <span class="info-label">Email</span>
+                <span class="info-value">@Model.Email</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Full Name</span>
+                <span class="info-value">@Model.FullName</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Account Created</span>
+                <span class="info-value">@Model.CreatedDate.ToString("MMMM dd, yyyy")</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Email Verified</span>
+                <span class="info-value">@(Model.EmailConfirmed ? "✓ Yes" : "✗ No")</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Change Password</h2>
+            <p style="color: #718096; margin-bottom: 20px; font-size: 14px;">
+                Change your password by entering your current password and a new password.
+            </p>
+            <form method="post" asp-page-handler="ChangePassword">
+                <div class="form-group">
+                    <label for="currentPassword">Current Password</label>
+                    <input type="password" id="currentPassword" name="currentPassword" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="newPassword">New Password</label>
+                    <input type="password" id="newPassword" name="newPassword" required />
+                </div>
+
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm New Password</label>
+                    <input type="password" id="confirmPassword" name="confirmPassword" required />
+                </div>
+
+                <button type="submit" class="btn btn-primary">Change Password</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Reset Password</h2>
+            <p style="color: #718096; margin-bottom: 20px; font-size: 14px;">
+                Request a password reset link to be sent to your email address. This is useful if you don't remember your current password.
+            </p>
+            <form method="post" asp-page-handler="RequestPasswordReset" onsubmit="return confirm('A password reset link will be sent to your email address (@Model.Email). Do you want to continue?');">
+                <button type="submit" class="btn btn-secondary">Request Password Reset Email</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2>Security Questions (MFA)</h2>
+            <p style="color: #718096; margin-bottom: 20px; font-size: 14px;">
+                Update your security questions used for multi-factor authentication.
+            </p>
+            <form method="post" asp-page-handler="UpdateMFA">
+                <div class="security-question-group">
+                    <h3>Question 1</h3>
+                    <div class="form-group">
+                        <label for="question1">Select Question</label>
+                        <select id="question1" name="question1" required>
+                            <option value="">Select a question...</option>
+                            <option value="ChildhoodPet" selected="@(Model.Question1 == "ChildhoodPet")">What was your childhood pet's name?</option>
+                            <option value="FirstSchool" selected="@(Model.Question1 == "FirstSchool")">What was your first school?</option>
+                            <option value="BirthCity" selected="@(Model.Question1 == "BirthCity")">What city were you born in?</option>
+                            <option value="MotherMaidenName" selected="@(Model.Question1 == "MotherMaidenName")">What is your mother's maiden name?</option>
+                            <option value="FirstCar" selected="@(Model.Question1 == "FirstCar")">What was your first car?</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="answer1">Answer</label>
+                        <input type="text" id="answer1" name="answer1" placeholder="Enter new answer" />
+                    </div>
+                </div>
+
+                <div class="security-question-group">
+                    <h3>Question 2</h3>
+                    <div class="form-group">
+                        <label for="question2">Select Question</label>
+                        <select id="question2" name="question2" required>
+                            <option value="">Select a question...</option>
+                            <option value="ChildhoodPet" selected="@(Model.Question2 == "ChildhoodPet")">What was your childhood pet's name?</option>
+                            <option value="FirstSchool" selected="@(Model.Question2 == "FirstSchool")">What was your first school?</option>
+                            <option value="BirthCity" selected="@(Model.Question2 == "BirthCity")">What city were you born in?</option>
+                            <option value="MotherMaidenName" selected="@(Model.Question2 == "MotherMaidenName")">What is your mother's maiden name?</option>
+                            <option value="FirstCar" selected="@(Model.Question2 == "FirstCar")">What was your first car?</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="answer2">Answer</label>
+                        <input type="text" id="answer2" name="answer2" placeholder="Enter new answer" />
+                    </div>
+                </div>
+
+                <div class="security-question-group">
+                    <h3>Question 3</h3>
+                    <div class="form-group">
+                        <label for="question3">Select Question</label>
+                        <select id="question3" name="question3" required>
+                            <option value="">Select a question...</option>
+                            <option value="ChildhoodPet" selected="@(Model.Question3 == "ChildhoodPet")">What was your childhood pet's name?</option>
+                            <option value="FirstSchool" selected="@(Model.Question3 == "FirstSchool")">What was your first school?</option>
+                            <option value="BirthCity" selected="@(Model.Question3 == "BirthCity")">What city were you born in?</option>
+                            <option value="MotherMaidenName" selected="@(Model.Question3 == "MotherMaidenName")">What is your mother's maiden name?</option>
+                            <option value="FirstCar" selected="@(Model.Question3 == "FirstCar")">What was your first car?</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="answer3">Answer</label>
+                        <input type="text" id="answer3" name="answer3" placeholder="Enter new answer" />
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Update Security Questions</button>
+            </form>
+        </div>
+</div>

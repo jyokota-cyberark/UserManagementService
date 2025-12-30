@@ -1,0 +1,477 @@
+@page
+@model UserManagementService.Pages.SyncConsoleModel
+@{
+    ViewData["Title"] = "Sync Console - Push Operations";
+}
+
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col">
+            <div class="d-flex align-items-center mb-3">
+                <i class="bi bi-cloud-upload text-primary me-3" style="font-size: 2.5rem;"></i>
+                <div>
+                    <h1 class="display-4 mb-1">Sync Console</h1>
+                    <p class="lead text-muted mb-0">Push operations testing and monitoring</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(Model.Message))
+    {
+        <div class="alert @(Model.IsSuccess ? "alert-success" : "alert-danger") alert-dismissible fade show" role="alert">
+            <i class="bi @(Model.IsSuccess ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+            @Model.Message
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Current Status -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+            <i class="bi bi-speedometer2"></i> Current Status
+        </div>
+        <div class="card-body">
+            <div class="row text-center">
+                <div class="col-md-6">
+                    <div class="p-3">
+                        <i class="bi bi-database-fill text-primary" style="font-size: 3rem;"></i>
+                        <h4 class="mt-2">@Model.TotalUsers</h4>
+                        <p class="text-muted mb-0">Total Users Available</p>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3">
+                        <i class="bi bi-send-check text-success" style="font-size: 3rem;"></i>
+                        <h4 class="mt-2">@Model.TotalEventsPublished</h4>
+                        <p class="text-muted mb-0">Events Published (This Session)</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Technical Details -->
+    <div class="card shadow-sm">
+        <div class="card-header">
+            <i class="bi bi-gear-fill"></i> Technical Details
+        </div>
+        <div class="card-body">
+            <dl class="row mb-0">
+                <dt class="col-sm-3">Service Role:</dt>
+                <dd class="col-sm-9">Event Producer (Push)</dd>
+
+                <dt class="col-sm-3">Kafka Topic:</dt>
+                <dd class="col-sm-9"><code>user-changes</code></dd>
+
+                <dt class="col-sm-3">Event Types:</dt>
+                <dd class="col-sm-9">
+                    <span class="badge bg-success">Created</span>
+                    <span class="badge bg-primary">Updated</span>
+                    <span class="badge bg-danger">Deleted</span>
+                </dd>
+
+                <dt class="col-sm-3">Database:</dt>
+                <dd class="col-sm-9"><code>inventorypoc_users</code> (Main user database)</dd>
+
+                <dt class="col-sm-3">API Endpoint:</dt>
+                <dd class="col-sm-9"><code>http://localhost:5003</code></dd>
+            </dl>
+        </div>
+    </div>
+    
+    <!-- Push Operations -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-success text-white">
+            <i class="bi bi-cloud-upload"></i> Kafka Push Operations
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                <i class="bi bi-info-circle"></i> 
+                These operations publish user change events to Kafka. The User Inventory Service will consume these events and update its summary database.
+            </p>
+            
+            <div class="row g-3 mt-2">
+                <div class="col-md-6">
+                    <button id="publishTestBtn" class="btn btn-outline-primary w-100 py-3">
+                        <i class="bi bi-person-check" style="font-size: 1.5rem;"></i>
+                        <div class="mt-2">Publish Test Event</div>
+                        <small class="text-muted d-block">Sends one user event to Kafka</small>
+                    </button>
+                </div>
+                <div class="col-md-6">
+                    <button id="publishAllBtn" class="btn btn-success w-100 py-3">
+                        <i class="bi bi-people-fill" style="font-size: 1.5rem;"></i>
+                        <div class="mt-2">Publish All Users</div>
+                        <small class="text-muted d-block">Sends all user events to Kafka</small>
+                    </button>
+                </div>
+            </div>
+
+            <div class="alert alert-info mt-4 mb-0">
+                <i class="bi bi-lightbulb-fill"></i> 
+                <strong>Tip:</strong> After publishing events, check the User Inventory Service's Sync Console to verify they were received and processed.
+            </div>
+        </div>
+    </div>
+
+    <!-- Event Console (Live Streaming Log) -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-terminal"></i> Live Event Console</span>
+            <div>
+                <span class="badge bg-secondary me-2" id="eventCount">0 events</span>
+                <button id="expandAllBtn" class="btn btn-outline-light btn-sm me-1">
+                    <i class="bi bi-arrows-expand"></i> Expand All
+                </button>
+                <button id="collapseAllBtn" class="btn btn-outline-light btn-sm me-1">
+                    <i class="bi bi-arrows-collapse"></i> Collapse All
+                </button>
+                <button id="clearConsole" class="btn btn-outline-light btn-sm">
+                    <i class="bi bi-trash"></i> Clear
+                </button>
+            </div>
+        </div>
+        <div class="card-body bg-light p-3" style="max-height: 500px; overflow-y: auto;">
+            <div id="eventConsole" class="font-monospace small">
+                <div class="text-muted">
+                    <i class="bi bi-broadcast"></i> Waiting for sync events...
+                    <div class="mt-2 small">
+                        <strong>What appears here:</strong>
+                        <ul class="mb-0">
+                            <li>User create/update/delete operations from this service</li>
+                            <li>Manual publish operations from the buttons above</li>
+                            <li>Real-time events as they're pushed to Kafka/HTTP</li>
+                        </ul>
+                        <div class="mt-1">
+                            <strong>Note:</strong> Pull operations from the User Inventory Service won't appear here.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="https://unpkg.com/@@microsoft/signalr@@latest/dist/browser/signalr.js"></script>
+    <script>
+        // Event Console Management with Collapsible Payloads
+        let eventCounter = 0;
+        const consoleDiv = document.getElementById('eventConsole');
+        const eventCountBadge = document.getElementById('eventCount');
+        const clearBtn = document.getElementById('clearConsole');
+        const expandAllBtn = document.getElementById('expandAllBtn');
+        const collapseAllBtn = document.getElementById('collapseAllBtn');
+        
+        // Create SignalR connection
+        const connection = new signalR.HubConnectionBuilder()
+            .withUrl("/SyncHub")
+            .build();
+
+        // Start the connection
+        connection.start().then(function () {
+            console.log("SignalR Connected to SyncHub");
+            addEvent('info', 
+                '✅ Real-time monitoring enabled', 
+                'Connected to sync event stream. Events will appear here automatically.', 
+                null, 
+                null
+            );
+        }).catch(function (err) {
+            console.error("SignalR Connection Error: ", err);
+            addEvent('error', 
+                '❌ Real-time connection failed', 
+                'Could not connect to sync event stream: ' + err.message, 
+                null, 
+                null
+            );
+        });
+
+        // Handle disconnection
+        connection.onclose(async () => {
+            console.log("SignalR Disconnected");
+            addEvent('warning', 
+                '⚠️ Real-time connection lost', 
+                'Attempting to reconnect...', 
+                null, 
+                null
+            );
+            
+            // Attempt to reconnect
+            try {
+                await connection.start();
+                console.log("SignalR Reconnected");
+                addEvent('info', 
+                    '✅ Reconnected to event stream', 
+                    'Real-time monitoring restored', 
+                    null, 
+                    null
+                );
+            } catch (err) {
+                console.error("SignalR Reconnection failed: ", err);
+            }
+        });
+
+        // Listen for sync events from the backend
+        connection.on("SyncEventPublished", function (data) {
+            console.log("📡 SignalR Event Received: SyncEventPublished");
+            console.log("   Event Data:", data);
+            console.log("   Full Name:", data.fullName);
+            console.log("   Email:", data.email);
+            console.log("   Strategy:", data.strategy);
+            
+            const displayName = data.fullName || `${data.firstName || ''} ${data.lastName || ''}`.trim() || 'Unknown User';
+            
+            addEvent('info',  // Changed to 'info' to distinguish from button-triggered events
+                `🔔 ${data.eventType} event: ${displayName}`,
+                `User: ${data.email || 'No email'} | Strategy: ${data.strategy} | User ID: ${data.userId}`,
+                data,
+                data.topic || 'user-changes'
+            );
+        });
+        
+        function addEvent(type, message, details = null, payload = null, topic = null) {
+            eventCounter++;
+            const now = new Date();
+            const timestamp = now.toLocaleTimeString();
+            const datetime = now.toLocaleString();
+            const eventClass = type === 'success' ? 'success' : type === 'error' ? 'error' : type === 'warning' ? 'warning' : 'info';
+            const payloadId = `payload-${eventCounter}`;
+            
+            let eventHtml = `
+                <div class="event-entry ${eventClass}">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="flex-grow-1">
+                            <div class="d-flex align-items-center gap-2">
+                                <strong>${timestamp}</strong>
+                                ${topic ? `<span class="badge bg-secondary"><i class="bi bi-diagram-3"></i> ${topic}</span>` : ''}
+                                <span class="badge bg-secondary">#${eventCounter}</span>
+                            </div>
+                            <div class="mt-1">${message}</div>
+                            ${details ? `<div class="mt-1 text-muted"><small>${details}</small></div>` : ''}
+                        </div>
+                    </div>`;
+            
+            if (payload) {
+                eventHtml += `
+                    <div class="mt-2">
+                        <a href="#" class="payload-toggle" data-target="${payloadId}">
+                            <i class="bi bi-chevron-right"></i> Show Payload
+                        </a>
+                        <div id="${payloadId}" class="payload-content" style="display: none;">
+                            <div class="bg-dark text-white p-2 rounded mt-2">
+                                <small><strong>Received:</strong> ${datetime}</small><br>
+                                <pre class="mb-0 text-white"><code>${JSON.stringify(payload, null, 2)}</code></pre>
+                            </div>
+                        </div>
+                    </div>`;
+            }
+            
+            eventHtml += `</div>`;
+            
+            consoleDiv.insertAdjacentHTML('afterbegin', eventHtml);
+            eventCountBadge.textContent = `${eventCounter} events`;
+            
+            // Auto-scroll to top
+            consoleDiv.parentElement.scrollTop = 0;
+        }
+        
+        // Handle payload toggle clicks
+        consoleDiv.addEventListener('click', function(e) {
+            if (e.target.closest('.payload-toggle')) {
+                e.preventDefault();
+                const toggle = e.target.closest('.payload-toggle');
+                const targetId = toggle.getAttribute('data-target');
+                const payload = document.getElementById(targetId);
+                const icon = toggle.querySelector('i');
+                
+                if (payload.style.display === 'none') {
+                    payload.style.display = 'block';
+                    icon.classList.remove('bi-chevron-right');
+                    icon.classList.add('bi-chevron-down');
+                    toggle.innerHTML = '<i class="bi bi-chevron-down"></i> Hide Payload';
+                } else {
+                    payload.style.display = 'none';
+                    icon.classList.remove('bi-chevron-down');
+                    icon.classList.add('bi-chevron-right');
+                    toggle.innerHTML = '<i class="bi bi-chevron-right"></i> Show Payload';
+                }
+            }
+        });
+        
+        // Expand all payloads
+        expandAllBtn.addEventListener('click', function() {
+            document.querySelectorAll('.payload-content').forEach(payload => {
+                payload.style.display = 'block';
+            });
+            document.querySelectorAll('.payload-toggle').forEach(toggle => {
+                const icon = toggle.querySelector('i');
+                icon.classList.remove('bi-chevron-right');
+                icon.classList.add('bi-chevron-down');
+                toggle.innerHTML = '<i class="bi bi-chevron-down"></i> Hide Payload';
+            });
+        });
+        
+        // Collapse all payloads
+        collapseAllBtn.addEventListener('click', function() {
+            document.querySelectorAll('.payload-content').forEach(payload => {
+                payload.style.display = 'none';
+            });
+            document.querySelectorAll('.payload-toggle').forEach(toggle => {
+                const icon = toggle.querySelector('i');
+                icon.classList.remove('bi-chevron-down');
+                icon.classList.add('bi-chevron-right');
+                toggle.innerHTML = '<i class="bi bi-chevron-right"></i> Show Payload';
+            });
+        });
+        
+        clearBtn.addEventListener('click', function() {
+            consoleDiv.innerHTML = '<div class="text-muted"><i class="bi bi-broadcast"></i> Waiting for sync events...</div>';
+            eventCounter = 0;
+            eventCountBadge.textContent = '0 events';
+        });
+        
+        // Button handlers using fetch (AJAX - no page reload)
+        document.getElementById('publishTestBtn').addEventListener('click', async function() {
+            this.disabled = true;
+            const originalHtml = this.innerHTML;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Publishing...';
+            
+            addEvent('info', 
+                'Test sync event initiated', 
+                'Publishing single test user via configured sync strategy...', 
+                null, 
+                'user-changes'
+            );
+            
+            try {
+                const response = await fetch('/api/sync/publish-test', { method: 'POST' });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    addEvent('success', 
+                        `✅ Test event published: ${data.fullName}`,
+                        `User: ${data.email} | Event Type: ${data.eventType}`,
+                        data,
+                        'user-changes'
+                    );
+                } else {
+                    addEvent('error', 
+                        `❌ Failed to publish test event`,
+                        data.error || 'Unknown error',
+                        null,
+                        'user-changes'
+                    );
+                }
+            } catch (error) {
+                addEvent('error', 
+                    `❌ Error publishing test event`,
+                    error.message,
+                    null,
+                    'user-changes'
+                );
+            } finally {
+                this.disabled = false;
+                this.innerHTML = originalHtml;
+            }
+        });
+        
+        document.getElementById('publishAllBtn').addEventListener('click', async function() {
+            this.disabled = true;
+            const originalHtml = this.innerHTML;
+            this.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Publishing...';
+            
+            addEvent('info', 
+                'Bulk sync operation initiated', 
+                'Publishing all users via configured sync strategy...', 
+                null, 
+                'user-changes'
+            );
+            
+            try {
+                const response = await fetch('/api/sync/publish-all', { method: 'POST' });
+                const data = await response.json();
+                
+                if (response.ok) {
+                    addEvent('success', 
+                        `✅ Bulk sync completed: ${data.totalUsers} users published`,
+                        `Strategy: ${data.strategy} | Check Sync History for detailed results`,
+                        data,
+                        'user-changes'
+                    );
+                } else {
+                    addEvent('error', 
+                        `❌ Failed to publish all users`,
+                        data.error || 'Unknown error',
+                        null,
+                        'user-changes'
+                    );
+                }
+            } catch (error) {
+                addEvent('error', 
+                    `❌ Error publishing all users`,
+                    error.message,
+                    null,
+                    'user-changes'
+                );
+            } finally {
+                this.disabled = false;
+                this.innerHTML = originalHtml;
+            }
+        });
+    </script>
+    
+    <style>
+        .event-entry {
+            padding: 12px;
+            margin-bottom: 10px;
+            border-left: 4px solid #6c757d;
+            background-color: white;
+            border-radius: 4px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .event-entry.success {
+            border-left-color: #28a745;
+            background-color: #f0fff4;
+        }
+        
+        .event-entry.info {
+            border-left-color: #17a2b8;
+            background-color: #f0f9ff;
+        }
+        
+        .event-entry.warning {
+            border-left-color: #ffc107;
+            background-color: #fffbf0;
+        }
+        
+        .event-entry.error {
+            border-left-color: #dc3545;
+            background-color: #fff0f0;
+        }
+        
+        .payload-toggle {
+            cursor: pointer;
+            color: #007bff;
+            text-decoration: none;
+            font-size: 0.9em;
+            display: inline-block;
+            margin-top: 4px;
+            user-select: none;
+            font-weight: 500;
+        }
+        
+        .payload-toggle:hover {
+            text-decoration: underline;
+            color: #0056b3;
+        }
+        
+        .payload-content pre {
+            font-size: 0.85em;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+    </style>
+}

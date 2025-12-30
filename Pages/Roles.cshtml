@@ -1,0 +1,271 @@
+@page
+@model RolesModel
+@{
+    ViewData["Title"] = "Role Management";
+    Layout = "Shared/_Layout";
+}
+
+<div class="container-fluid py-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1 class="h3 mb-0"><i class="bi bi-shield-check"></i> Role Management</h1>
+        <button type="button" class="btn btn-primary" onclick="showCreateRoleModal()">
+            <i class="bi bi-plus-circle"></i> Create Role
+        </button>
+    </div>
+
+    <!-- Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="row">
+                <div class="col-md-6">
+                    <input type="text" id="roleSearch" class="form-control" placeholder="Search roles...">
+                </div>
+                <div class="col-md-6">
+                    <button class="btn btn-outline-secondary" onclick="loadRoles()">
+                        <i class="bi bi-search"></i> Search
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Roles Table -->
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th style="width: 20%">Role Name</th>
+                        <th style="width: 25%">Display Name</th>
+                        <th style="width: 25%">Description</th>
+                        <th style="width: 10%">Members</th>
+                        <th style="width: 10%">Type</th>
+                        <th style="width: 10%">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="rolesTableBody">
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">
+                            <i class="bi bi-hourglass-split"></i> Loading roles...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Create New Role Modal (Simple form for creating only) -->
+<div class="modal fade" id="createRoleModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Create New Role</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="createRoleForm">
+                    <div class="mb-3">
+                        <label for="createRoleName" class="form-label">Role Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="createRoleName" required 
+                               placeholder="e.g., manager, admin, viewer"
+                               maxlength="100">
+                        <small class="form-text text-muted">Unique identifier for the role</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="createDisplayName" class="form-label">Display Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="createDisplayName" required 
+                               placeholder="e.g., Account Manager"
+                               maxlength="200">
+                        <small class="form-text text-muted">User-friendly name</small>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="createDescription" class="form-label">Description</label>
+                        <textarea class="form-control" id="createDescription" rows="3" 
+                                  placeholder="What does this role do?"
+                                  maxlength="500"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Permissions</label>
+                        <div id="createPermissionsContainer" class="card" style="max-height: 300px; overflow-y: auto;">
+                            <div class="card-body text-center text-muted py-4">
+                                <i class="bi bi-hourglass-split"></i> Loading permissions...
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveNewRole()">
+                    <i class="bi bi-check-circle"></i> Create Role
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- View/Edit Role Modal with Tabs -->
+<div class="modal fade" id="roleModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="roleModalTitle">Role Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="roleId" value="">
+                <input type="hidden" id="canEditRole" value="false">
+                
+                <!-- Role Details Section (Not in tab) -->
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Role Name</label>
+                                <input type="text" class="form-control" id="roleName" readonly>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-bold">Display Name</label>
+                                <input type="text" class="form-control" id="displayName">
+                            </div>
+                        </div>
+
+                        <div class="mb-0">
+                            <label class="form-label fw-bold">Description</label>
+                            <textarea class="form-control" id="roleDescription" rows="2"></textarea>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabs for Permissions and Members -->
+                <ul class="nav nav-tabs mb-3" id="roleTabsNav" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" id="permissions-tab" data-bs-toggle="tab" data-bs-target="#permissions" type="button" role="tab">
+                            <i class="bi bi-shield-check"></i> Permissions
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" id="members-tab" data-bs-toggle="tab" data-bs-target="#members" type="button" role="tab">
+                            <i class="bi bi-people"></i> Members <span id="memberCountBadge" class="badge bg-primary ms-1">0</span>
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content" id="roleTabsContent">
+                    <!-- Permissions Tab -->
+                    <div class="tab-pane fade show active" id="permissions" role="tabpanel">
+                        <div id="permissionsContainer" class="card" style="max-height: 400px; overflow-y: auto;">
+                            <div class="card-body text-center text-muted py-4">
+                                <i class="bi bi-hourglass-split"></i> Loading permissions...
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Members Tab -->
+                    <div class="tab-pane fade" id="members" role="tabpanel">
+                        <div class="mb-3" id="addMemberSection" style="display: none;">
+                            <div class="card bg-light">
+                                <div class="card-body">
+                                    <h6 class="card-title"><i class="bi bi-plus-circle"></i> Add Member to Role</h6>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label form-label-sm">Add User</label>
+                                            <div class="input-group">
+                                                <select id="userSelect" class="form-select form-select-sm">
+                                                    <option value="">Select a user...</option>
+                                                </select>
+                                                <button class="btn btn-primary btn-sm" type="button" onclick="addUserToRole()">
+                                                    <i class="bi bi-plus"></i> Add User
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label form-label-sm">Add Role</label>
+                                            <div class="input-group">
+                                                <select id="roleSelect" class="form-select form-select-sm">
+                                                    <option value="">Select a role...</option>
+                                                </select>
+                                                <button class="btn btn-primary btn-sm" type="button" onclick="addRoleToRole()">
+                                                    <i class="bi bi-plus"></i> Add Role
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="membersContainer" class="card" style="max-height: 500px; overflow-y: auto;">
+                            <div class="card-body text-center text-muted py-4">
+                                <i class="bi bi-hourglass-split"></i> Loading members...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-primary" id="saveRoleBtn" onclick="saveRole()" style="display: none;">
+                    <i class="bi bi-check-circle"></i> Save Changes
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title"><i class="bi bi-exclamation-triangle"></i> Delete Role</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete the role <strong id="deleteRoleName"></strong>?</p>
+                <p class="text-muted small">This action cannot be undone.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" onclick="confirmDelete()">
+                    <i class="bi bi-trash"></i> Delete Role
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Member Modal -->
+<div class="modal fade" id="addMemberModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add Member to Role</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label for="newMemberSelect" class="form-label">Select User</label>
+                    <select id="newMemberSelect" class="form-select">
+                        <option value="">Select a user...</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="confirmAddMember()">
+                    <i class="bi bi-plus-circle"></i> Add Member
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/roles.js" asp-append-version="true"></script>
+}

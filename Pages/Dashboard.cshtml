@@ -1,0 +1,161 @@
+@page
+@model UserManagementService.Pages.DashboardModel
+@{
+    ViewData["Title"] = "Dashboard";
+    Layout = "_Layout";
+}
+
+@section Styles {
+    <style>
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        h1 {
+            font-size: 28px;
+            color: #2d3748;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #5568d3;
+        }
+
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            color: #718096;
+            margin-bottom: 8px;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: 600;
+            color: #2d3748;
+        }
+
+        .quick-links {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 16px;
+        }
+
+        .link-card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            padding: 24px;
+            text-decoration: none;
+            color: inherit;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .link-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+
+        .link-icon {
+            font-size: 24px;
+            margin-bottom: 12px;
+        }
+
+        .link-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 8px;
+        }
+
+        .link-description {
+            font-size: 14px;
+            color: #718096;
+        }
+    </style>
+}
+
+<div class="header">
+    <h1>Dashboard</h1>
+</div>
+
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-label">Total Users</div>
+                <div class="stat-value">@Model.TotalUsers</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Active Users</div>
+                <div class="stat-value">@Model.ActiveUsers</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Roles</div>
+                <div class="stat-value">@Model.TotalRoles</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 style="margin-bottom: 16px;">Quick Links</h2>
+            <div class="quick-links">
+                <a href="/swagger" class="link-card">
+                    <div class="link-icon">📚</div>
+                    <div class="link-title">API Documentation</div>
+                    <div class="link-description">View and test API endpoints using Swagger UI</div>
+                </a>
+                <a href="/api/users" class="link-card">
+                    <div class="link-icon">👥</div>
+                    <div class="link-title">Users API</div>
+                    <div class="link-description">Manage user accounts and profiles</div>
+                </a>
+                <a href="/api/roles" class="link-card">
+                    <div class="link-icon">🔑</div>
+                    <div class="link-title">Roles API</div>
+                    <div class="link-description">Configure roles and permissions</div>
+                </a>
+                <a href="/api/auth" class="link-card">
+                    <div class="link-icon">🔐</div>
+                    <div class="link-title">Authentication</div>
+                    <div class="link-description">Manage authentication and sessions</div>
+                </a>
+            </div>
+        </div>
+</div>

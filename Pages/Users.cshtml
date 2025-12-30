@@ -1,0 +1,403 @@
+@page
+@model UserManagementService.Pages.UsersModel
+@{
+    ViewData["Title"] = "Users";
+}
+
+@section Styles {
+    <style>
+        .user-card {
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .user-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2) !important;
+        }
+
+        #rowView tbody tr {
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        #rowView tbody tr:hover {
+            background-color: rgba(0, 123, 255, 0.1);
+        }
+
+        .btn-group .btn {
+            transition: all 0.2s;
+        }
+
+        .btn-group .btn.active {
+            background-color: #0d6efd;
+            color: white;
+            border-color: #0d6efd;
+        }
+
+        th[onclick] {
+            user-select: none;
+        }
+
+        th[onclick]:hover {
+            background-color: rgba(0, 0, 0, 0.05);
+        }
+    </style>
+}
+
+<div class="container mt-4">
+    <div class="row mb-4 align-items-center">
+        <div class="col">
+            <h1 class="display-4 mb-3">
+                <i class="bi bi-people-fill text-primary"></i> User Directory
+            </h1>
+            <p class="lead text-muted">Browse and search through our user database</p>
+        </div>
+        <div class="col-auto">
+            <a href="/CreateUser" class="btn btn-primary btn-lg">
+                <i class="bi bi-plus-circle"></i> Add New User
+            </a>
+        </div>
+    </div>
+
+    @if (TempData["SuccessMessage"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>
+            @TempData["SuccessMessage"]
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Filters Section -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <form method="get" class="row g-3">
+                <div class="col-md-4">
+                    <label for="searchTerm" class="form-label">
+                        <i class="bi bi-search"></i> Search
+                    </label>
+                    <input type="text" class="form-control" id="searchTerm" name="searchTerm" 
+                           value="@Model.SearchTerm" placeholder="Search by name, email, or department...">
+                </div>
+                <div class="col-md-3">
+                    <label for="department" class="form-label">
+                        <i class="bi bi-building"></i> Department
+                    </label>
+                    <select class="form-select" id="department" name="department">
+                        <option value="">All Departments</option>
+                        @foreach (var dept in Model.GetDepartments())
+                        {
+                            <option value="@dept" selected="@(dept == Model.DepartmentFilter)">@dept</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label for="isActive" class="form-label">
+                        <i class="bi bi-toggle-on"></i> Status
+                    </label>
+                    <select class="form-select" id="isActive" name="isActive">
+                        <option value="">All Users</option>
+                        <option value="true" selected="@(Model.ActiveFilter == true)">Active</option>
+                        <option value="false" selected="@(Model.ActiveFilter == false)">Inactive</option>
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100">
+                        <i class="bi bi-funnel"></i> Filter
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Results Info -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <span class="badge bg-info fs-6">
+                @Model.TotalUsers total user@(Model.TotalUsers != 1 ? "s" : "")
+            </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <div class="btn-group shadow-sm" role="group" aria-label="View toggle">
+                <button type="button" class="btn btn-outline-secondary active" id="cardViewBtn" onclick="toggleUsersView('card')">
+                    <i class="bi bi-grid-3x3-gap-fill"></i> Cards
+                </button>
+                <button type="button" class="btn btn-outline-secondary" id="rowViewBtn" onclick="toggleUsersView('row')">
+                    <i class="bi bi-list-ul"></i> Rows
+                </button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(Model.SearchTerm) || !string.IsNullOrWhiteSpace(Model.DepartmentFilter) || Model.ActiveFilter.HasValue)
+            {
+                <a href="/Users" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-x-circle"></i> Clear Filters
+                </a>
+            }
+        </div>
+    </div>
+
+    <!-- Users Grid -->
+    @if (Model.Users.Any())
+    {
+        <!-- Pagination Control (Top) -->
+        <div class="mb-3" data-pagination="users-pagination">
+            @{
+                ViewBag.PaginationId = "users-pagination";
+                ViewBag.CurrentPage = Model.CurrentPage;
+                ViewBag.PageSize = Model.PageSize;
+                ViewBag.TotalPages = Model.TotalPages;
+                ViewBag.TotalCount = Model.TotalUsers;
+                ViewBag.AllowedPageSizes = Model.AllowedPageSizes;
+            }
+            @await Html.PartialAsync("Shared/_PaginationControl")
+        </div>
+
+        <!-- Card View -->
+        <div id="cardView" class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4 mb-4">
+            @foreach (var user in Model.Users)
+            {
+                <div class="col">
+                    <div class="card h-100 shadow-sm user-card" onclick="window.location.href='/UserDetails?id=@user.Id'" style="cursor: pointer;">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="user-avatar bg-primary text-white rounded-circle d-flex align-items-center justify-content-center" 
+                                     style="width: 60px; height: 60px; font-size: 24px; font-weight: bold;">
+                                    @user.FirstName[0]@user.LastName[0]
+                                </div>
+                                @if (user.IsActive)
+                                {
+                                    <span class="badge bg-success">Active</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">Inactive</span>
+                                }
+                            </div>
+                            <h5 class="card-title mb-1">@user.FullName</h5>
+                            <p class="text-muted small mb-2">@user.JobTitle</p>
+                            <div class="mb-3">
+                                <span class="badge bg-light text-dark">
+                                    <i class="bi bi-building"></i> @user.Department
+                                </span>
+                            </div>
+                            <div class="user-info small text-muted mb-3">
+                                <div class="mb-1">
+                                    <i class="bi bi-envelope"></i> @user.Email
+                                </div>
+                                <div class="mb-1">
+                                    <i class="bi bi-geo-alt"></i> @user.City, @user.Country
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Row View -->
+        <div id="rowView" style="display: none;" class="mb-4">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead>
+                        <tr>
+                            <th onclick="sortUsersTable('name')" style="cursor: pointer;">
+                                Name <i class="bi bi-chevron-expand text-muted" id="sort-name"></i>
+                            </th>
+                            <th onclick="sortUsersTable('username')" style="cursor: pointer;">
+                                Username <i class="bi bi-chevron-expand text-muted" id="sort-username"></i>
+                            </th>
+                            <th onclick="sortUsersTable('email')" style="cursor: pointer;">
+                                Email <i class="bi bi-chevron-expand text-muted" id="sort-email"></i>
+                            </th>
+                            <th onclick="sortUsersTable('department')" style="cursor: pointer;">
+                                Department <i class="bi bi-chevron-expand text-muted" id="sort-department"></i>
+                            </th>
+                            <th onclick="sortUsersTable('jobTitle')" style="cursor: pointer;">
+                                Job Title <i class="bi bi-chevron-expand text-muted" id="sort-jobTitle"></i>
+                            </th>
+                            <th onclick="sortUsersTable('location')" style="cursor: pointer;">
+                                Location <i class="bi bi-chevron-expand text-muted" id="sort-location"></i>
+                            </th>
+                            <th onclick="sortUsersTable('status')" style="cursor: pointer;">
+                                Status <i class="bi bi-chevron-expand text-muted" id="sort-status"></i>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var user in Model.Users)
+                        {
+                            <tr onclick="window.location.href='/UserDetails?id=@user.Id'" style="cursor: pointer;">
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="user-avatar bg-primary text-white rounded-circle d-flex align-items-center justify-content-center me-2" 
+                                             style="width: 40px; height: 40px; font-size: 16px; font-weight: bold;">
+                                            @user.FirstName[0]@user.LastName[0]
+                                        </div>
+                                        <strong>@user.FullName</strong>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary">
+                                        <i class="bi bi-person-badge"></i> @user.Username
+                                    </span>
+                                </td>
+                                <td>@user.Email</td>
+                                <td>
+                                    <span class="badge bg-light text-dark">
+                                        <i class="bi bi-building"></i> @user.Department
+                                    </span>
+                                </td>
+                                <td>@user.JobTitle</td>
+                                <td>@user.City, @user.Country</td>
+                                <td>
+                                    @if (user.IsActive)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">Inactive</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Pagination Control (Bottom) -->
+        <nav aria-label="User pagination" class="mb-4" data-pagination="users-pagination">
+            @{
+                ViewBag.PaginationId = "users-pagination";
+                ViewBag.CurrentPage = Model.CurrentPage;
+                ViewBag.PageSize = Model.PageSize;
+                ViewBag.TotalPages = Model.TotalPages;
+                ViewBag.TotalCount = Model.TotalUsers;
+                ViewBag.AllowedPageSizes = Model.AllowedPageSizes;
+            }
+            @await Html.PartialAsync("Shared/_PaginationControl")
+        </nav>
+    }
+    else
+    {
+        <div class="alert alert-info text-center py-5" role="alert">
+            <i class="bi bi-info-circle fs-1 d-block mb-3"></i>
+            <h4>No users found</h4>
+            <p class="mb-0">Try adjusting your search criteria or filters.</p>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script src="~/js/pagination-manager.js"></script>
+    <script>
+        // Initialize pagination manager
+        const usersPagination = new PaginationManager('users-pagination', {
+            onPageChange: function(page, pageSize) {
+                const url = new URL(window.location);
+                url.searchParams.set('pageNumber', page);
+                if (pageSize) url.searchParams.set('pageSize', pageSize);
+                window.location = url.toString();
+            },
+            onPageSizeChange: function(newPageSize) {
+                const url = new URL(window.location);
+                url.searchParams.set('pageNumber', 1);
+                url.searchParams.set('pageSize', newPageSize);
+                window.location = url.toString();
+            }
+        });
+
+        // View Toggle Functions
+        function toggleUsersView(viewType) {
+            const cardView = document.getElementById('cardView');
+            const rowView = document.getElementById('rowView');
+            const cardBtn = document.getElementById('cardViewBtn');
+            const rowBtn = document.getElementById('rowViewBtn');
+
+            if (viewType === 'card') {
+                cardView.style.display = '';
+                rowView.style.display = 'none';
+                cardBtn.classList.add('active');
+                rowBtn.classList.remove('active');
+                localStorage.setItem('usersViewPreference', 'card');
+            } else {
+                cardView.style.display = 'none';
+                rowView.style.display = '';
+                cardBtn.classList.remove('active');
+                rowBtn.classList.add('active');
+                localStorage.setItem('usersViewPreference', 'row');
+            }
+        }
+
+        // Table Sorting
+        let usersSortState = {
+            column: null,
+            direction: 'asc'
+        };
+
+        function sortUsersTable(column) {
+            const tbody = document.querySelector('#rowView tbody');
+            const rows = Array.from(tbody.querySelectorAll('tr'));
+            
+            // Toggle direction if same column, otherwise start with ascending
+            if (usersSortState.column === column) {
+                usersSortState.direction = usersSortState.direction === 'asc' ? 'desc' : 'asc';
+            } else {
+                usersSortState.column = column;
+                usersSortState.direction = 'asc';
+            }
+
+            // Reset all sort icons
+            document.querySelectorAll('[id^="sort-"]').forEach(icon => {
+                icon.className = 'bi bi-chevron-expand text-muted';
+            });
+
+            // Update current column icon
+            const sortIcon = document.getElementById(`sort-${column}`);
+            sortIcon.className = usersSortState.direction === 'asc' 
+                ? 'bi bi-chevron-up text-primary' 
+                : 'bi bi-chevron-down text-primary';
+
+            // Get column index
+            const columnMap = {
+                'name': 0,
+                'email': 1,
+                'department': 2,
+                'jobTitle': 3,
+                'location': 4,
+                'status': 5
+            };
+            const colIndex = columnMap[column];
+
+            // Sort rows
+            rows.sort((a, b) => {
+                let aVal = a.cells[colIndex].textContent.trim();
+                let bVal = b.cells[colIndex].textContent.trim();
+                
+                if (column === 'status') {
+                    // For status, get the badge text
+                    aVal = a.cells[colIndex].querySelector('.badge')?.textContent.trim() || '';
+                    bVal = b.cells[colIndex].querySelector('.badge')?.textContent.trim() || '';
+                }
+
+                if (usersSortState.direction === 'asc') {
+                    return aVal.localeCompare(bVal);
+                } else {
+                    return bVal.localeCompare(aVal);
+                }
+            });
+
+            // Clear and re-append sorted rows
+            tbody.innerHTML = '';
+            rows.forEach(row => tbody.appendChild(row));
+        }
+
+        // Initialize view on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            // Restore saved view preference
+            const savedView = localStorage.getItem('usersViewPreference') || 'card';
+            toggleUsersView(savedView);
+        });
+    </script>
+}

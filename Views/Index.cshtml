@@ -1,0 +1,45 @@
+@{
+    ViewData["Title"] = "Home Page";
+}
+
+<div class="text-center">
+    <h1 class="display-4">Welcome to InventoryPoc MVC</h1>
+    <p class="lead">User Management System with Database Synchronization</p>
+</div>
+
+<div class="row mt-5">
+    <div class="col-md-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="bi bi-people-fill text-primary"></i> User Management
+                </h5>
+                <p class="card-text">
+                    View, create, edit, and manage users with full details including contact information, 
+                    department, job title, and more.
+                </p>
+                <a asp-controller="Users" asp-action="Index" class="btn btn-primary">
+                    <i class="bi bi-arrow-right-circle"></i> View Users
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-12">
+        <div class="alert alert-info" role="alert">
+            <h5 class="alert-heading"><i class="bi bi-info-circle"></i> About This Application</h5>
+            <p>
+                This is an MVC version of the InventoryPoc application demonstrating:
+            </p>
+            <ul>
+                <li>ASP.NET Core MVC pattern</li>
+                <li>Entity Framework Core with PostgreSQL</li>
+                <li>Dual-database architecture with automatic synchronization</li>
+                <li>CRUD operations with real-time data sync</li>
+                <li>Bootstrap 5 responsive design</li>
+            </ul>
+        </div>
+    </div>
+</div>

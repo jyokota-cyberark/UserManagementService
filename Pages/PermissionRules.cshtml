@@ -1,0 +1,747 @@
+@page
+@model UserManagementService.Pages.PermissionRulesModel
+@{
+    ViewData["Title"] = "Permission Rules";
+}
+
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="display-4"><i class="bi bi-shield-lock"></i> Permission Rules</h1>
+            <p class="lead">Configure Cedar-like permission policies with ABAC conditions</p>
+        </div>
+    </div>
+
+    <!-- Controls Row -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body">
+                    <label class="form-label"><i class="bi bi-tag"></i> Entity Type</label>
+                    <select id="entityTypeSelect" class="form-select" onchange="loadRules()">
+                        <option value="">-- Select Entity Type --</option>
+                        <option value="User">User</option>
+                        <option value="Application">Application</option>
+                        <option value="Database">Database</option>
+                        <option value="Document">Document</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-body d-flex gap-2 flex-wrap">
+                    <button id="addRuleBtn" class="btn btn-primary" onclick="showCreateModal()" disabled>
+                        <i class="bi bi-plus-circle"></i> Add Permission Rule
+                    </button>
+                    <button class="btn btn-outline-secondary" onclick="showImportExportModal()" id="importExportBtn">
+                        <i class="bi bi-arrow-down-up"></i> Import/Export
+                    </button>
+                    <button class="btn btn-outline-info" onclick="showTestModal()" id="testBtn" disabled>
+                        <i class="bi bi-play-circle"></i> Test Rule
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rules Table -->
+    <div class="row" id="rulesSection" style="display: none;">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-list-check"></i> Permission Rules</h5>
+                    <div class="btn-group btn-group-sm">
+                        <button class="btn btn-outline-secondary" onclick="toggleView('table')" id="tableViewBtn">
+                            <i class="bi bi-table"></i>
+                        </button>
+                        <button class="btn btn-outline-secondary" onclick="toggleView('cards')" id="cardViewBtn">
+                            <i class="bi bi-grid-3x2"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div id="loadingIndicator" class="text-center py-5" style="display: none;">
+                        <div class="spinner-border text-primary"></div>
+                        <p class="mt-2">Loading rules...</p>
+                    </div>
+
+                    <div id="errorMessage" class="alert alert-danger" style="display: none;"></div>
+
+                    <!-- Table View -->
+                    <div id="rulesTableView" style="display: none;">
+                        <div class="table-responsive">
+                            <table class="table table-hover">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th style="width: 60px;">Priority</th>
+                                        <th>Rule Name</th>
+                                        <th>Policy</th>
+                                        <th>Conditions</th>
+                                        <th>Mode</th>
+                                        <th>Status</th>
+                                        <th style="width: 150px;">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rulesTableBody">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Card View -->
+                    <div id="rulesCardView" class="row g-3" style="display: none;">
+                    </div>
+
+                    <div id="emptyState" style="display: none;">
+                        <div class="text-center py-5 text-muted">
+                            <i class="bi bi-shield-x" style="font-size: 3rem;"></i>
+                            <p class="mt-3">No permission rules configured. Click "Add Permission Rule" to create one.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Create/Edit Rule Modal -->
+<div class="modal fade" id="ruleModal" tabindex="-1">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="ruleModalTitle"><i class="bi bi-shield-plus"></i> Create Permission Rule</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <!-- Mode Selector -->
+                <div class="card bg-light mb-3">
+                    <div class="card-body">
+                        <h6 class="mb-3"><i class="bi bi-diagram-2"></i> Rule Type</h6>
+                        <div class="btn-group w-100" role="group" id="ruleTypeGroup">
+                            <input type="radio" class="btn-check" name="ruleType" id="ruleTypeBasic" value="basic"
+                                   onchange="switchRuleType('basic')" checked>
+                            <label class="btn btn-outline-primary" for="ruleTypeBasic">
+                                <i class="bi bi-info-circle"></i> Basic
+                            </label>
+
+                            <input type="radio" class="btn-check" name="ruleType" id="ruleTypeDsl" value="dsl"
+                                   onchange="switchRuleType('dsl')">
+                            <label class="btn btn-outline-primary" for="ruleTypeDsl">
+                                <i class="bi bi-code-slash"></i> DSL (Cedar)
+                            </label>
+                        </div>
+                        <div id="ruleTypeHint" class="alert alert-info mt-3 mb-0">
+                            <small>
+                                <strong>Basic:</strong> Grant actions with optional conditions (time, IP, quotas, attributes).
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <ul class="nav nav-tabs mb-3" id="ruleFormTabs">
+                    <li class="nav-item">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#basicTab">
+                            <i class="bi bi-info-circle"></i> Basic Settings
+                        </button>
+                    </li>
+                    <li class="nav-item" id="conditionsTabLi">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#conditionsTab">
+                            <i class="bi bi-funnel"></i> Conditions
+                        </button>
+                    </li>
+                    <li class="nav-item" id="policyTabLi" style="display: none;">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#policyTab">
+                            <i class="bi bi-code-slash"></i> Policy DSL
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#advancedTab">
+                            <i class="bi bi-gear"></i> Advanced
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <!-- Basic Settings Tab -->
+                    <div class="tab-pane fade show active" id="basicTab">
+                        <form id="ruleForm">
+                            <input type="hidden" id="ruleId">
+                            <input type="hidden" id="ruleEntityType">
+                            <input type="hidden" id="ruleType" value="basic">
+
+                            <!-- Common Fields for All Modes -->
+                            <div class="card bg-light mb-3">
+                                <div class="card-header bg-light">
+                                    <h6 class="mb-0"><i class="bi bi-gear"></i> Common Settings (All Modes)</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-6 mb-3">
+                                            <label class="form-label">Rule Name *</label>
+                                            <input type="text" class="form-control" id="ruleName" required
+                                                   placeholder="e.g., Engineering Data Access Policy">
+                                        </div>
+                                        <div class="col-md-3 mb-3">
+                                            <label class="form-label">Priority</label>
+                                            <input type="number" class="form-control" id="priority" value="100" min="1">
+                                            <small class="text-muted">Higher = evaluated first</small>
+                                        </div>
+                                        <div class="col-md-3 mb-3">
+                                            <label class="form-label">Status</label>
+                                            <select class="form-select" id="isActive">
+                                                <option value="true">Active</option>
+                                                <option value="false">Inactive</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Basic Mode Fields -->
+                            <div id="basicModeSection">
+                                <div class="card bg-light mb-3">
+                                    <div class="card-header bg-light">
+                                        <h6 class="mb-0"><i class="bi bi-shield-lock"></i> Permissions (Basic Mode)</h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <div class="alert alert-info mb-3">
+                                            <small><strong>In Basic mode:</strong> Define the actions users will be granted. Conditions are optional and apply on top of these actions.</small>
+                                        </div>
+                                        <div class="row">
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">Actions *</label>
+                                                <input type="text" class="form-control" id="actions"
+                                                       value="read, write, delete" placeholder="Comma-separated actions">
+                                                <small class="text-muted">Permissions to grant: read, write, delete, admin, etc.</small>
+                                            </div>
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">Resource Types</label>
+                                                <input type="text" class="form-control" id="resourceTypes"
+                                                       placeholder="Leave empty for all, or comma-separated types">
+                                                <small class="text-muted">e.g., "Document, Folder" (optional)</small>
+                                            </div>
+                                        </div>
+
+                                        <div class="row">
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">Combination Mode</label>
+                                                <select class="form-select" id="combinationMode">
+                                                    <option value="DenyOverrides">Deny Overrides - Any deny wins</option>
+                                                    <option value="FirstApplicable">First Applicable - First match wins</option>
+                                                    <option value="PermitOverrides">Permit Overrides - Any permit wins</option>
+                                                    <option value="OnlyOneApplicable">Only One - Error if multiple match</option>
+                                                </select>
+                                            </div>
+                                            <div class="col-md-6 mb-3">
+                                                <label class="form-label">Evaluation Strategy</label>
+                                                <select class="form-select" id="evaluationStrategy">
+                                                    <option value="PreComputeOnChange">Pre-compute on Change</option>
+                                                    <option value="LazyOnDemand">Lazy (on-demand with cache)</option>
+                                                    <option value="AlwaysEvaluate">Always Evaluate (real-time)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- DSL Mode Fields -->
+                            <div id="dslModeSection" style="display: none;">
+                                <div class="alert alert-info">
+                                    <small><strong>In DSL mode:</strong> Write Cedar-like expressions to define complex rules. Actions, Resource Types, and Conditions defined in other tabs are ignored.</small>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- Policy DSL Tab -->
+                    <div class="tab-pane fade" id="policyTab">
+                        <div id="dslModeWarning" style="display: none;" class="alert alert-warning mb-3">
+                            <strong><i class="bi bi-exclamation-triangle"></i> DSL Mode Active</strong><br>
+                            <small>In DSL mode, the values from "Actions" and "Resource Types" fields are <strong>ignored</strong>.
+                                   Define everything (principal, action, resource, conditions) in the Cedar DSL below.</small>
+                        </div>
+                        <div id="basicModeWarning" class="alert alert-info mb-3">
+                            <strong><i class="bi bi-info-circle"></i> Basic Mode</strong><br>
+                            <small>In Basic mode, this DSL field is <strong>ignored</strong>. Use the "Conditions" tab instead to add restrictions.</small>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Cedar-like Policy DSL</label>
+                            <textarea class="form-control font-monospace" id="policyDsl" rows="12"
+                                      placeholder="permit(
+  principal is User && principal.department in [&quot;Engineering&quot;, &quot;Security&quot;],
+  action in [&quot;read&quot;, &quot;write&quot;],
+  resource is Application
+) when {
+  context.time.hour >= 9 && context.time.hour <= 17
+}"></textarea>
+                            <div class="mt-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" onclick="validatePolicy()">
+                                    <i class="bi bi-check-circle"></i> Validate Syntax
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="showPolicyHelp()">
+                                    <i class="bi bi-question-circle"></i> Syntax Help
+                                </button>
+                            </div>
+                            <div id="policyValidation" class="mt-2"></div>
+                        </div>
+
+                        <div class="card bg-light">
+                            <div class="card-body">
+                                <h6><i class="bi bi-star"></i> Cedar DSL Examples</h6>
+                                <div class="row g-2">
+                                    <div class="col-md-4">
+                                        <button class="btn btn-outline-secondary btn-sm w-100" onclick="insertPolicyTemplate('departmentAccess')">
+                                            Department Access
+                                        </button>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <button class="btn btn-outline-secondary btn-sm w-100" onclick="insertPolicyTemplate('ownerOnly')">
+                                            Owner Only
+                                        </button>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <button class="btn btn-outline-secondary btn-sm w-100" onclick="insertPolicyTemplate('classification')">
+                                            Classification Based
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Conditions Tab -->
+                    <div class="tab-pane fade" id="conditionsTab">
+                        <div id="conditionsTabWarning" style="display: none;" class="alert alert-warning mb-3">
+                            <strong><i class="bi bi-exclamation-triangle"></i> DSL Mode Detected</strong><br>
+                            <small>In DSL mode, Conditions tab is <strong>ignored</strong>. Define all constraints in the Cedar DSL (Policy DSL tab).</small>
+                        </div>
+                        <div id="basicModeConditionInfo" class="alert alert-info mb-3">
+                            <strong><i class="bi bi-info-circle"></i> Using Conditions</strong><br>
+                            <small>In Basic mode, add conditions to restrict when the <strong>Actions</strong> above are granted.
+                                   All conditions must pass for access to be granted. (AND logic)</small>
+                        </div>
+
+                        <div id="conditionsContainer">
+                            <!-- Conditions will be added here dynamically -->
+                        </div>
+                        <button type="button" class="btn btn-outline-primary mt-3" id="addConditionBtn" onclick="showSelectConditionTypeModal()">
+                            <i class="bi bi-plus-circle"></i> Add Condition
+                        </button>
+
+                        <hr class="my-4">
+
+                        <h6><i class="bi bi-puzzle"></i> Available Condition Types</h6>
+                        <div class="row g-3">
+                            <div class="col-md-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="bi bi-clock fs-3 text-primary"></i>
+                                        <h6 class="mt-2">Temporal</h6>
+                                        <small class="text-muted">Business hours, date ranges</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="bi bi-geo-alt fs-3 text-success"></i>
+                                        <h6 class="mt-2">IP-Based</h6>
+                                        <small class="text-muted">CIDR, geo, VPN detection</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="bi bi-speedometer2 fs-3 text-warning"></i>
+                                        <h6 class="mt-2">Quota</h6>
+                                        <small class="text-muted">Rate limits, usage caps</small>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="card h-100">
+                                    <div class="card-body text-center">
+                                        <i class="bi bi-diagram-3 fs-3 text-info"></i>
+                                        <h6 class="mt-2">Attribute</h6>
+                                        <small class="text-muted">ABAC expressions</small>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Advanced Tab -->
+                    <div class="tab-pane fade" id="advancedTab">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6><i class="bi bi-flask"></i> Simulation Mode</h6>
+                                <div class="card mb-3">
+                                    <div class="card-body">
+                                        <div class="form-check form-switch mb-3">
+                                            <input class="form-check-input" type="checkbox" id="simulationMode">
+                                            <label class="form-check-label" for="simulationMode">
+                                                Enable Simulation Mode
+                                            </label>
+                                        </div>
+                                        <div id="simulationOptions" style="display: none;">
+                                            <div class="mb-3">
+                                                <label class="form-label">Sampling Rate (%)</label>
+                                                <input type="range" class="form-range" id="simulationSamplingRate"
+                                                       min="1" max="100" value="10" oninput="updateSamplingLabel()">
+                                                <span id="samplingLabel">10%</span>
+                                            </div>
+                                            <small class="text-muted">
+                                                Simulation runs both current and new policy, comparing results without affecting users.
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <h6><i class="bi bi-clock-history"></i> Version Control</h6>
+                                <div class="card mb-3">
+                                    <div class="card-body">
+                                        <p class="mb-2"><strong>Current Version:</strong> <span id="currentVersion">1</span></p>
+                                        <p class="mb-0"><strong>Previous Versions:</strong> <span id="previousVersions">None</span></p>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" onclick="showVersionHistory()" disabled id="versionHistoryBtn">
+                                            <i class="bi bi-clock-history"></i> View History
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-outline-primary" onclick="validateAndPreview()">
+                    <i class="bi bi-eye"></i> Preview
+                </button>
+                <button type="button" class="btn btn-primary" onclick="saveRule()">
+                    <i class="bi bi-check-lg"></i> Save Rule
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Test Rule Modal -->
+<div class="modal fade" id="testModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="bi bi-play-circle"></i> Test Permission Rule</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <label class="form-label">Principal (JSON)</label>
+                        <textarea class="form-control font-monospace" id="testPrincipal" rows="6">{
+  "id": 123,
+  "type": "User",
+  "attributes": {
+    "department": "Engineering",
+    "clearance": 3
+  }
+}</textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Resource (JSON)</label>
+                        <textarea class="form-control font-monospace" id="testResource" rows="6">{
+  "id": "app-001",
+  "type": "Application",
+  "attributes": {
+    "classification": "internal",
+    "owner_dept": "Engineering"
+  }
+}</textarea>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-md-4">
+                        <label class="form-label">Action</label>
+                        <select class="form-select" id="testAction">
+                            <option value="read">read</option>
+                            <option value="write">write</option>
+                            <option value="delete">delete</option>
+                            <option value="admin">admin</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">IP Address</label>
+                        <input type="text" class="form-control" id="testIpAddress" placeholder="10.0.1.50">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label">Time (optional)</label>
+                        <input type="datetime-local" class="form-control" id="testTimestamp">
+                    </div>
+                </div>
+                <div class="mt-3">
+                    <button type="button" class="btn btn-primary" onclick="runTest()">
+                        <i class="bi bi-play-fill"></i> Run Test
+                    </button>
+                </div>
+                <div id="testResults" class="mt-3" style="display: none;">
+                    <h6>Results</h6>
+                    <div id="testResultsContent"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Select Condition Type Modal -->
+<div class="modal fade" id="selectConditionTypeModal" tabindex="-1">
+    <div class="modal-dialog modal-md">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="bi bi-funnel"></i> Select Condition Type</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-4">Choose the type of condition to add to this permission rule:</p>
+                <div class="row g-3">
+                    <div class="col-6">
+                        <button class="btn btn-outline-primary w-100 h-100 p-4 text-center" onclick="proceedAddCondition('Temporal')" data-bs-dismiss="modal">
+                            <div>
+                                <i class="bi bi-clock fs-2 text-primary mb-2"></i>
+                                <h6 class="mt-3">Temporal</h6>
+                                <small class="text-muted d-block">Business hours, date ranges</small>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button class="btn btn-outline-success w-100 h-100 p-4 text-center" onclick="proceedAddCondition('IpBased')" data-bs-dismiss="modal">
+                            <div>
+                                <i class="bi bi-geo-alt fs-2 text-success mb-2"></i>
+                                <h6 class="mt-3">IP-Based</h6>
+                                <small class="text-muted d-block">CIDR, geo, VPN detection</small>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button class="btn btn-outline-warning w-100 h-100 p-4 text-center" onclick="proceedAddCondition('Quota')" data-bs-dismiss="modal">
+                            <div>
+                                <i class="bi bi-speedometer2 fs-2 text-warning mb-2"></i>
+                                <h6 class="mt-3">Quota</h6>
+                                <small class="text-muted d-block">Rate limits, usage caps</small>
+                            </div>
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button class="btn btn-outline-info w-100 h-100 p-4 text-center" onclick="proceedAddCondition('Attribute')" data-bs-dismiss="modal">
+                            <div>
+                                <i class="bi bi-diagram-3 fs-2 text-info mb-2"></i>
+                                <h6 class="mt-3">Attribute</h6>
+                                <small class="text-muted d-block">ABAC expressions</small>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Import/Export Modal -->
+<div class="modal fade" id="importExportModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-arrow-down-up"></i> Import / Export Rules</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <ul class="nav nav-tabs mb-3">
+                    <li class="nav-item">
+                        <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#exportTab">
+                            <i class="bi bi-download"></i> Export
+                        </button>
+                    </li>
+                    <li class="nav-item">
+                        <button class="nav-link" data-bs-toggle="tab" data-bs-target="#importTab">
+                            <i class="bi bi-upload"></i> Import
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="exportTab">
+                        <div class="row mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Entity Type</label>
+                                <select class="form-select" id="exportEntityType">
+                                    <option value="">All Types</option>
+                                    <option value="User">User</option>
+                                    <option value="Application">Application</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Format</label>
+                                <div class="btn-group w-100">
+                                    <input type="radio" class="btn-check" name="exportFormat" id="exportYaml" value="yaml" checked>
+                                    <label class="btn btn-outline-primary" for="exportYaml">YAML</label>
+                                    <input type="radio" class="btn-check" name="exportFormat" id="exportJson" value="json">
+                                    <label class="btn btn-outline-primary" for="exportJson">JSON</label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="checkbox" id="exportIncludeInactive">
+                            <label class="form-check-label" for="exportIncludeInactive">Include inactive rules</label>
+                        </div>
+                        <button class="btn btn-primary" onclick="exportRules()">
+                            <i class="bi bi-download"></i> Download
+                        </button>
+                        <button class="btn btn-outline-secondary" onclick="copyExportToClipboard()">
+                            <i class="bi bi-clipboard"></i> Copy to Clipboard
+                        </button>
+                        <div id="exportPreview" class="mt-3" style="display: none;">
+                            <label class="form-label">Preview</label>
+                            <pre class="bg-light p-3 rounded" style="max-height: 300px; overflow: auto;"><code id="exportContent"></code></pre>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="importTab">
+                        <div class="mb-3">
+                            <label class="form-label">Upload File or Paste Content</label>
+                            <div class="border rounded p-4 text-center bg-light" id="dropZone"
+                                 ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)">
+                                <i class="bi bi-cloud-upload fs-1 text-muted"></i>
+                                <p class="mb-2">Drag & drop YAML/JSON file here</p>
+                                <input type="file" id="importFile" class="d-none" accept=".yaml,.yml,.json" onchange="handleFileSelect(event)">
+                                <button class="btn btn-outline-primary" onclick="document.getElementById('importFile').click()">
+                                    <i class="bi bi-folder2-open"></i> Browse Files
+                                </button>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Or paste content directly</label>
+                            <textarea class="form-control font-monospace" id="importContent" rows="8" placeholder="Paste YAML or JSON here..."></textarea>
+                        </div>
+                        <div class="row mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Import Mode</label>
+                                <select class="form-select" id="importMode">
+                                    <option value="Merge">Merge</option>
+                                    <option value="Replace">Replace All</option>
+                                    <option value="CreateOnly">Create Only</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">On Conflict</label>
+                                <select class="form-select" id="importOnConflict">
+                                    <option value="Skip">Skip</option>
+                                    <option value="Overwrite">Overwrite</option>
+                                    <option value="Fail">Fail</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Options</label>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="importActivate">
+                                    <label class="form-check-label" for="importActivate">Activate immediately</label>
+                                </div>
+                            </div>
+                        </div>
+                        <button class="btn btn-outline-primary" onclick="previewImport()">
+                            <i class="bi bi-eye"></i> Preview Changes
+                        </button>
+                        <button class="btn btn-primary" onclick="executeImport()">
+                            <i class="bi bi-upload"></i> Import
+                        </button>
+                        <div id="importPreview" class="mt-3" style="display: none;"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Policy Help Modal -->
+<div class="modal fade" id="policyHelpModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="bi bi-question-circle"></i> Policy DSL Syntax Help</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <h6>Basic Structure</h6>
+                <pre class="bg-light p-3 rounded">permit|deny(
+  principal [constraint],
+  action [constraint],
+  resource [constraint]
+) when {
+  [condition expression]
+}</pre>
+
+                <h6 class="mt-4">Principal Constraints</h6>
+                <ul>
+                    <li><code>principal is User</code> - Match entity type</li>
+                    <li><code>principal.department == "Engineering"</code> - Match attribute</li>
+                    <li><code>principal.department in ["Engineering", "Security"]</code> - Match multiple values</li>
+                </ul>
+
+                <h6 class="mt-4">Action Constraints</h6>
+                <ul>
+                    <li><code>action == "read"</code> - Single action</li>
+                    <li><code>action in ["read", "write"]</code> - Multiple actions</li>
+                </ul>
+
+                <h6 class="mt-4">Resource Constraints</h6>
+                <ul>
+                    <li><code>resource is Application</code> - Match resource type</li>
+                    <li><code>resource.classification != "top-secret"</code> - Attribute comparison</li>
+                    <li><code>resource.owner == principal.id</code> - Dynamic comparison</li>
+                </ul>
+
+                <h6 class="mt-4">When Conditions</h6>
+                <ul>
+                    <li><code>context.time.hour >= 9 && context.time.hour <= 17</code> - Time-based</li>
+                    <li><code>context.ip in subnet("10.0.0.0/8")</code> - IP-based</li>
+                    <li><code>principal.clearance >= resource.classification</code> - Attribute comparison</li>
+                </ul>
+
+                <h6 class="mt-4">Operators</h6>
+                <table class="table table-sm">
+                    <tr><td><code>==</code>, <code>!=</code></td><td>Equality</td></tr>
+                    <tr><td><code>&gt;</code>, <code>&lt;</code>, <code>&gt;=</code>, <code>&lt;=</code></td><td>Comparison</td></tr>
+                    <tr><td><code>in</code></td><td>Membership</td></tr>
+                    <tr><td><code>&&</code>, <code>||</code></td><td>Logical AND/OR</td></tr>
+                    <tr><td><code>!</code></td><td>Negation</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Styles {
+<style>
+    .font-monospace {
+        font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+        font-size: 0.9rem;
+    }
+    .condition-card {
+        border-left: 4px solid #0d6efd;
+    }
+    .condition-card.temporal { border-left-color: #0d6efd; }
+    .condition-card.ipbased { border-left-color: #198754; }
+    .condition-card.quota { border-left-color: #ffc107; }
+    .condition-card.attribute { border-left-color: #0dcaf0; }
+    #dropZone.drag-over {
+        background-color: #e3f2fd !important;
+        border-color: #2196f3 !important;
+    }
+</style>
+}
+
+@section Scripts {
+<script src="~/js/permission-rules.js" asp-append-version="true"></script>
+}

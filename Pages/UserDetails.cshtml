@@ -1,0 +1,519 @@
+@page
+@model UserManagementService.Pages.UserDetailsModel
+@{
+    ViewData["Title"] = $"{Model.User?.FullName} - User Details";
+}
+
+<div class="container mt-4">
+    @if (Model.User != null)
+    {
+        <div class="row mb-3">
+            <div class="col">
+                <a href="/Users" class="btn btn-outline-secondary mb-3">
+                    <i class="bi bi-arrow-left"></i> Back to Users
+                </a>
+            </div>
+        </div>
+
+        @if (TempData["SuccessMessage"] != null)
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i>
+                @TempData["SuccessMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        }
+
+        @if (TempData["ErrorMessage"] != null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show" role="alert">
+                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                @TempData["ErrorMessage"]
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        }
+
+        <div class="card shadow-lg border-0">
+            <div class="card-header bg-primary text-white py-4">
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <div class="user-avatar-large bg-white text-primary rounded-circle d-flex align-items-center justify-content-center" 
+                             style="width: 100px; height: 100px; font-size: 42px; font-weight: bold;">
+                            @(Model.User.FirstName?.Length > 0 ? Model.User.FirstName[0] : '?')@(Model.User.LastName?.Length > 0 ? Model.User.LastName[0] : '?')
+                        </div>
+                    </div>
+                    <div class="col">
+                        <h1 class="mb-2">@Model.User.FullName</h1>
+                        <h5 class="mb-0 opacity-75">@(Model.User.JobTitle ?? "No job title")</h5>
+                    </div>
+                    <div class="col-auto">
+                        @if (Model.User.IsActive)
+                        {
+                            <span class="badge bg-success fs-5 px-3 py-2">
+                                <i class="bi bi-check-circle"></i> Active
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary fs-5 px-3 py-2">
+                                <i class="bi bi-x-circle"></i> Inactive
+                            </span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body p-4">
+                <div class="row">
+                    <!-- Contact Information -->
+                    <div class="col-md-6 mb-4">
+                        <div class="info-section">
+                            <h4 class="border-bottom pb-2 mb-3">
+                                <i class="bi bi-person-lines-fill text-primary"></i> Contact Information
+                            </h4>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Username</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-person-badge-fill text-primary me-2"></i>
+                                    <span class="badge bg-secondary">@Model.User.Username</span>
+                                </div>
+                            </div>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Email Address</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-envelope-fill text-primary me-2"></i>
+                                    <a href="mailto:@Model.User.Email" class="text-decoration-none">
+                                        @Model.User.Email
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Phone Number</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-telephone-fill text-primary me-2"></i>
+                                    <span>@(Model.User.PhoneNumber ?? "N/A")</span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <label class="text-muted small mb-1">User ID</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-hash text-primary me-2"></i>
+                                    <span class="font-monospace">@Model.User.Id</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Work Information -->
+                    <div class="col-md-6 mb-4">
+                        <div class="info-section">
+                            <h4 class="border-bottom pb-2 mb-3">
+                                <i class="bi bi-briefcase-fill text-primary"></i> Work Information
+                            </h4>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Department</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-building text-primary me-2"></i>
+                                    <span class="badge bg-primary fs-6">@(Model.User.Department ?? "N/A")</span>
+                                </div>
+                            </div>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Job Title</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-card-heading text-primary me-2"></i>
+                                    <span>@(Model.User.JobTitle ?? "N/A")</span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <label class="text-muted small mb-1">Member Since</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-calendar-check text-primary me-2"></i>
+                                    <span>@Model.User.CreatedDate.ToString("MMMM dd, yyyy")</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <!-- Location Information -->
+                    <div class="col-md-6 mb-4">
+                        <div class="info-section">
+                            <h4 class="border-bottom pb-2 mb-3">
+                                <i class="bi bi-geo-alt-fill text-primary"></i> Location
+                            </h4>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Address</label>
+                                <div class="d-flex align-items-start">
+                                    <i class="bi bi-house-door text-primary me-2 mt-1"></i>
+                                    <span>@(Model.User.Address ?? "N/A")</span>
+                                </div>
+                            </div>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">City</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-pin-map text-primary me-2"></i>
+                                    <span>@(Model.User.City ?? "N/A")</span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <label class="text-muted small mb-1">Country</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-globe text-primary me-2"></i>
+                                    <span>@(Model.User.Country ?? "N/A")</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Personal Information -->
+                    <div class="col-md-6 mb-4">
+                        <div class="info-section">
+                            <h4 class="border-bottom pb-2 mb-3">
+                                <i class="bi bi-person-fill text-primary"></i> Personal Information
+                            </h4>
+                            <div class="info-item mb-3">
+                                <label class="text-muted small mb-1">Date of Birth</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-cake2 text-primary me-2"></i>
+                                    <span>@Model.User.DateOfBirth.ToString("MMMM dd, yyyy")</span>
+                                </div>
+                            </div>
+                            <div class="info-item">
+                                <label class="text-muted small mb-1">Age</label>
+                                <div class="d-flex align-items-center">
+                                    <i class="bi bi-hourglass-split text-primary me-2"></i>
+                                    <span>@Model.CalculateAge(Model.User.DateOfBirth) years old</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bio Section -->
+                @if (!string.IsNullOrWhiteSpace(Model.User.Bio))
+                {
+                    <div class="row">
+                        <div class="col-12 mb-4">
+                            <div class="info-section">
+                                <h4 class="border-bottom pb-2 mb-3">
+                                    <i class="bi bi-file-text-fill text-primary"></i> Biography
+                                </h4>
+                                <div class="bio-content p-3 bg-light rounded">
+                                    <p class="mb-0 lead">@Model.User.Bio</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <!-- Roles Section -->
+                <div class="row">
+                    <div class="col-12">
+                        <div class="info-section">
+                            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                                <h4 class="mb-0">
+                                    <i class="bi bi-shield-check text-primary"></i> Role Memberships
+                                </h4>
+                                <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addRoleModal">
+                                    <i class="bi bi-plus-circle"></i> Assign Role
+                                </button>
+                            </div>
+                            <div id="userRolesContainer">
+                                <div class="text-center text-muted py-3">
+                                    <i class="bi bi-hourglass-split"></i> Loading roles...
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-footer bg-light py-3">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div class="btn-group" role="group">
+                        <a href="mailto:@Model.User.Email" class="btn btn-primary">
+                            <i class="bi bi-envelope"></i> Send Email
+                        </a>
+                        <a href="/Users" class="btn btn-outline-secondary">
+                            <i class="bi bi-arrow-left"></i> Back to List
+                        </a>
+                    </div>
+                    <div class="btn-group" role="group">
+                        <a href="/EditUser?id=@Model.User.Id" class="btn btn-warning">
+                            <i class="bi bi-pencil-square"></i> Edit User
+                        </a>
+                        <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#deleteModal">
+                            <i class="bi bi-trash"></i> Delete User
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Role Modal -->
+        <div class="modal fade" id="addRoleModal" tabindex="-1" aria-labelledby="addRoleModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header bg-primary text-white">
+                        <h5 class="modal-title" id="addRoleModalLabel">
+                            <i class="bi bi-plus-circle"></i> Assign Role to @Model.User.FullName
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="roleSelect" class="form-label">Select Role</label>
+                            <select id="roleSelect" class="form-select">
+                                <option value="">Loading roles...</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                            <i class="bi bi-x-circle"></i> Cancel
+                        </button>
+                        <button type="button" class="btn btn-primary" onclick="assignRole()">
+                            <i class="bi bi-check-circle"></i> Assign Role
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Delete Confirmation Modal -->
+        <div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header bg-danger text-white">
+                        <h5 class="modal-title" id="deleteModalLabel">
+                            <i class="bi bi-exclamation-triangle-fill"></i> Confirm Delete
+                        </h5>
+                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-0">Are you sure you want to delete <strong>@Model.User.FullName</strong>?</p>
+                        <p class="text-danger mb-0 mt-2">
+                            <i class="bi bi-exclamation-circle"></i> This action cannot be undone and will also remove the user from the summary database.
+                        </p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                            <i class="bi bi-x-circle"></i> Cancel
+                        </button>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@Model.User.Id" class="d-inline">
+                            <button type="submit" class="btn btn-danger">
+                                <i class="bi bi-trash"></i> Yes, Delete User
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-danger" role="alert">
+            <h4 class="alert-heading">User Not Found</h4>
+            <p>The requested user could not be found.</p>
+            <hr>
+            <a href="/Users" class="btn btn-primary">Return to User List</a>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        const userId = @Model.User?.Id ?? 0;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadUserRoles();
+            loadAvailableRoles();
+        });
+
+        async function loadUserRoles() {
+            try {
+                const response = await fetch(`/api/roles/user/${userId}`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const roles = await response.json();
+                displayUserRoles(roles);
+            } catch (error) {
+                console.error('Error loading user roles:', error);
+                document.getElementById('userRolesContainer').innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle"></i> Error loading roles: ${error.message}
+                    </div>
+                `;
+            }
+        }
+
+        function displayUserRoles(roles) {
+            const container = document.getElementById('userRolesContainer');
+            
+            if (roles.length === 0) {
+                container.innerHTML = `
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle"></i> This user is not assigned to any roles yet.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="row g-3">
+                    ${roles.map(role => `
+                        <div class="col-md-6">
+                            <div class="card h-100 ${role.isSystemRole ? 'border-secondary' : 'border-primary'}">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <h5 class="card-title mb-1">
+                                                <i class="bi bi-shield-check"></i> ${escapeHtml(role.displayName || role.roleName)}
+                                            </h5>
+                                            <p class="text-muted small mb-2">${escapeHtml(role.description || 'No description')}</p>
+                                            ${role.isSystemRole 
+                                                ? '<span class="badge bg-secondary"><i class="bi bi-lock"></i> System Role</span>' 
+                                                : '<span class="badge bg-primary">Custom Role</span>'}
+                                        </div>
+                                        <div>
+                                            ${role.roleName !== 'AllUsers' && !role.isReadOnly ? `
+                                                <button type="button" class="btn btn-sm btn-outline-danger" 
+                                                        onclick="removeRole(${role.id}, '${escapeHtml(role.displayName || role.roleName)}')" 
+                                                        title="Remove role">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            ` : ''}
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 text-muted small">
+                                        <i class="bi bi-calendar"></i> Assigned: ${formatDate(role.assignedAt)}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+
+        async function loadAvailableRoles() {
+            try {
+                const response = await fetch('/api/roles');
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const roles = await response.json();
+                const roleSelect = document.getElementById('roleSelect');
+                
+                roleSelect.innerHTML = '<option value="">Select a role...</option>' + 
+                    roles.filter(r => r.roleName !== 'AllUsers')
+                          .map(role => `<option value="${role.id}">${escapeHtml(role.displayName || role.roleName)}</option>`)
+                          .join('');
+            } catch (error) {
+                console.error('Error loading available roles:', error);
+                document.getElementById('roleSelect').innerHTML = '<option value="">Error loading roles</option>';
+            }
+        }
+
+        async function assignRole() {
+            const roleSelect = document.getElementById('roleSelect');
+            const roleId = roleSelect.value;
+
+            if (!roleId) {
+                alert('Please select a role');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/roles/${roleId}/users/${userId}`, {
+                    method: 'POST',
+                    headers: {
+                        'RequestVerificationToken': document.querySelector('[name="__RequestVerificationToken"]')?.value || ''
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || `HTTP ${response.status}`);
+                }
+
+                // Close modal
+                bootstrap.Modal.getInstance(document.getElementById('addRoleModal')).hide();
+                
+                // Show success message
+                showSuccessMessage('Role assigned successfully');
+                
+                // Reload roles
+                loadUserRoles();
+                roleSelect.value = '';
+            } catch (error) {
+                console.error('Error assigning role:', error);
+                alert('Error assigning role: ' + error.message);
+            }
+        }
+
+        async function removeRole(roleId, roleName) {
+            if (!confirm(`Are you sure you want to remove the role "${roleName}" from this user?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/roles/${roleId}/users/${userId}`, {
+                    method: 'DELETE',
+                    headers: {
+                        'RequestVerificationToken': document.querySelector('[name="__RequestVerificationToken"]')?.value || ''
+                    }
+                });
+
+                if (!response.ok) {
+                    const error = await response.json();
+                    throw new Error(error.error || `HTTP ${response.status}`);
+                }
+
+                showSuccessMessage('Role removed successfully');
+                loadUserRoles();
+            } catch (error) {
+                console.error('Error removing role:', error);
+                alert('Error removing role: ' + error.message);
+            }
+        }
+
+        function showSuccessMessage(message) {
+            const alertHtml = `
+                <div class="alert alert-success alert-dismissible fade show" role="alert">
+                    <i class="bi bi-check-circle-fill me-2"></i>
+                    ${message}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            `;
+            const container = document.querySelector('.container');
+            container.insertAdjacentHTML('afterbegin', alertHtml);
+            
+            // Auto-dismiss after 3 seconds
+            setTimeout(() => {
+                document.querySelector('.alert')?.remove();
+            }, 3000);
+        }
+
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text ? text.replace(/[&<>"']/g, m => map[m]) : '';
+        }
+
+        function formatDate(dateString) {
+            if (!dateString) return 'N/A';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+        }
+    </script>
+}
