@@ -917,6 +917,9 @@ namespace UserManagementService.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("EffectivePolicy")
+                        .HasColumnType("text");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -964,6 +967,13 @@ namespace UserManagementService.Migrations
                     b.Property<string>("PhoneNumber")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("PolicyCalculatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PolicyCorrelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("RawData")
                         .HasColumnType("text");

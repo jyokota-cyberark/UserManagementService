@@ -10,6 +10,7 @@ public interface IConfigurableKafkaProducerService
     Task PublishUserChangeEventAsync(UserChangeEvent userEvent);
     Task PublishRoleChangeEventAsync(RoleChangeEvent roleEvent);
     Task PublishRoleMemberChangeEventAsync(RoleMemberChangeEvent changeEvent);
+    Task PublishDynamicEventAsync(DynamicEntityEvent dynamicEvent);
     bool IsKafkaConfigured { get; }
     DateTime? LastSuccessfulPublish { get; }
     DateTime? LastFailedPublish { get; }
@@ -245,6 +246,67 @@ public class ConfigurableKafkaProducerService : IConfigurableKafkaProducerServic
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to log sync history");
+        }
+    }
+    
+    public async Task PublishDynamicEventAsync(DynamicEntityEvent dynamicEvent)
+    {
+        // Check if Kafka is enabled in the sync strategy
+        if (!await IsKafkaEnabledAsync())
+        {
+            _logger.LogDebug("Kafka publishing skipped - not enabled in sync strategy");
+            return;
+        }
+        
+        var producer = GetOrCreateProducer();
+
+        try
+        {
+            // Serialize event to JSON
+            var jsonSerializer = _serviceProvider.GetRequiredService<IMessageSerializer<DynamicEntityEvent>>();
+            var valueBytes = await jsonSerializer.SerializeAsync(dynamicEvent);
+
+            _logger.LogDebug(
+                "Serialized dynamic event using {Format}: {Bytes} bytes",
+                jsonSerializer.Format, valueBytes.Length);
+
+            // Publish to Kafka
+            var message = new Message<string, byte[]>
+            {
+                Key = $"{dynamicEvent.EntityType}_{dynamicEvent.EntityId}",
+                Value = valueBytes
+            };
+
+            var result = await producer.ProduceAsync(_topic, message);
+
+            _logger.LogInformation(
+                "✅ Published dynamic event: {EntityType}/{EventType} for entity {EntityId} at offset {Offset} using {Format} ({Bytes} bytes)",
+                dynamicEvent.EntityType, dynamicEvent.EventType, dynamicEvent.EntityId, 
+                result.Offset, jsonSerializer.Format, valueBytes.Length);
+
+            lock (_lock)
+            {
+                LastSuccessfulPublish = DateTime.UtcNow;
+            }
+        }
+        catch (ProduceException<string, byte[]> ex)
+        {
+            _logger.LogError(ex, 
+                "❌ Failed to publish dynamic event for {EntityType} {EntityId}",
+                dynamicEvent.EntityType, dynamicEvent.EntityId);
+                
+            lock (_lock)
+            {
+                LastFailedPublish = DateTime.UtcNow;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "❌ Unexpected error while publishing dynamic event to Kafka");
+            lock (_lock)
+            {
+                LastFailedPublish = DateTime.UtcNow;
+            }
         }
     }
 

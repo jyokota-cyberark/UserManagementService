@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using UserManagementService.Data;
 using UserManagementService.Models;
@@ -8,13 +9,368 @@ public class FieldMappingService : IFieldMappingService
 {
     private readonly ApplicationDbContext _context;
     private readonly ILogger<FieldMappingService> _logger;
+    private readonly IConfiguration _configuration;
+    
+    // Cache mappings for performance
+    private readonly Dictionary<string, (List<FieldMapping>, DateTime)> _mappingCache = new();
+    private readonly TimeSpan _cacheDuration = TimeSpan.FromMinutes(60);
 
     public FieldMappingService(
         ApplicationDbContext context,
-        ILogger<FieldMappingService> logger)
+        ILogger<FieldMappingService> logger,
+        IConfiguration configuration)
     {
         _context = context;
         _logger = logger;
+        _configuration = configuration;
+    }
+    
+    /// <summary>
+    /// Build complete source data by combining entity, generated fields, and effective policy
+    /// </summary>
+    public async Task<Dictionary<string, object?>> BuildCompleteSourceDataAsync(
+        User user,
+        string? generatedFieldsJson = null,
+        string? effectivePolicyJson = null)
+    {
+        var sourceData = new Dictionary<string, object?>();
+        
+        // 1. Add base entity properties
+        sourceData["id"] = user.Id;
+        sourceData["firstName"] = user.FirstName;
+        sourceData["lastName"] = user.LastName;
+        sourceData["email"] = user.Email;
+        sourceData["phoneNumber"] = user.PhoneNumber;
+        sourceData["department"] = user.Department;
+        sourceData["jobTitle"] = user.JobTitle;
+        sourceData["address"] = user.Address;
+        sourceData["city"] = user.City;
+        sourceData["country"] = user.Country;
+        sourceData["dateOfBirth"] = user.DateOfBirth;
+        sourceData["bio"] = user.Bio;
+        sourceData["isActive"] = user.IsActive;
+        sourceData["createdDate"] = user.CreatedDate;
+        sourceData["updatedDate"] = user.UpdatedDate;
+        
+        // 2. Merge GeneratedFields (transformation results)
+        if (!string.IsNullOrEmpty(generatedFieldsJson))
+        {
+            try
+            {
+                var generatedFields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+                    generatedFieldsJson);
+                
+                if (generatedFields != null)
+                {
+                    foreach (var kvp in generatedFields)
+                    {
+                        sourceData[kvp.Key] = ConvertJsonElement(kvp.Value);
+                    }
+                    
+                    _logger.LogDebug(
+                        "Merged {Count} generated fields for user {UserId}",
+                        generatedFields.Count, user.Id);
+                }
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogError(ex, 
+                    "Error deserializing GeneratedFields for user {UserId}", 
+                    user.Id);
+            }
+        }
+        
+        // 3. Add EffectivePolicy as nested object
+        if (!string.IsNullOrEmpty(effectivePolicyJson))
+        {
+            try
+            {
+                var effectivePolicy = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+                    effectivePolicyJson);
+                
+                if (effectivePolicy != null)
+                {
+                    sourceData["effectivePolicy"] = ConvertJsonElementToDictionary(effectivePolicy);
+                    
+                    _logger.LogDebug(
+                        "Added effective policy for user {UserId}",
+                        user.Id);
+                }
+            }
+            catch (JsonException ex)
+            {
+                _logger.LogError(ex, 
+                    "Error deserializing EffectivePolicy for user {UserId}", 
+                    user.Id);
+            }
+        }
+        
+        return sourceData;
+    }
+    
+    /// <summary>
+    /// Apply field mappings to transform source data to target schema
+    /// </summary>
+    public async Task<Dictionary<string, object?>> ApplyMappingsAsync(
+        Dictionary<string, object?> sourceData,
+        List<FieldMapping> mappings)
+    {
+        var targetData = new Dictionary<string, object?>();
+        
+        foreach (var mapping in mappings.Where(m => m.IsActive))
+        {
+            try
+            {
+                object? value = null;
+                
+                switch (mapping.MappingType?.ToLower())
+                {
+                    case "direct":
+                        // Copy source field to target field
+                        value = GetNestedValue(sourceData, mapping.SourceFieldName);
+                        break;
+                        
+                    case "calculated":
+                        // Evaluate expression
+                        value = await EvaluateExpressionAsync(
+                            mapping.CustomExpression, 
+                            sourceData);
+                        break;
+                        
+                    case "rule":
+                        // Apply transformation rule (future enhancement)
+                        _logger.LogWarning(
+                            "Transformation rule mapping not yet implemented for field {Field}",
+                            mapping.TargetFieldName);
+                        value = GetNestedValue(sourceData, mapping.SourceFieldName);
+                        break;
+                        
+                    default:
+                        _logger.LogWarning(
+                            "Unknown mapping type '{Type}' for field {Field}",
+                            mapping.MappingType, mapping.TargetFieldName);
+                        continue;
+                }
+                
+                if (value != null || mapping.MappingType?.ToLower() == "calculated")
+                {
+                    targetData[mapping.TargetFieldName] = value;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, 
+                    "Error applying mapping for target field {Field}",
+                    mapping.TargetFieldName);
+            }
+        }
+        
+        _logger.LogDebug(
+            "Applied {MappingCount} mappings, produced {FieldCount} target fields",
+            mappings.Count, targetData.Count);
+        
+        return targetData;
+    }
+    
+    /// <summary>
+    /// End-to-end transformation: User → Complete Source → Apply Mappings → Target
+    /// </summary>
+    public async Task<Dictionary<string, object?>> TransformUserToTargetSchemaAsync(
+        User user,
+        string? targetSchemaSubject = null)
+    {
+        // Build complete source data
+        var sourceData = await BuildCompleteSourceDataAsync(
+            user,
+            user.GeneratedFields,
+            user.EffectivePolicy);
+        
+        // Get mappings
+        var mappings = await GetMappingsForEntityAsync("User", targetSchemaSubject);
+        
+        if (mappings.Count == 0)
+        {
+            _logger.LogWarning(
+                "No field mappings found for User entity, returning source data as-is");
+            return sourceData;
+        }
+        
+        // Apply mappings
+        var targetData = await ApplyMappingsAsync(sourceData, mappings);
+        
+        return targetData;
+    }
+    
+    /// <summary>
+    /// Get field mappings for entity type and optional target schema (with caching)
+    /// </summary>
+    private async Task<List<FieldMapping>> GetMappingsForEntityAsync(
+        string entityType,
+        string? targetSchemaSubject = null)
+    {
+        var cacheKey = $"{entityType}:{targetSchemaSubject ?? "default"}";
+        
+        // Check cache first
+        if (_mappingCache.TryGetValue(cacheKey, out var cached))
+        {
+            if (DateTime.UtcNow - cached.Item2 < _cacheDuration)
+            {
+                _logger.LogDebug("Cache hit for mappings: {CacheKey}", cacheKey);
+                return cached.Item1;
+            }
+        }
+        
+        // Query database
+        var query = _context.FieldMappings
+            .Where(m => m.EntityType == entityType && m.IsActive);
+        
+        if (!string.IsNullOrEmpty(targetSchemaSubject))
+        {
+            query = query.Where(m => m.TargetSchemaSubject == targetSchemaSubject);
+        }
+        
+        var mappings = await query
+            .OrderBy(m => m.Priority)
+            .ToListAsync();
+        
+        // Update cache
+        _mappingCache[cacheKey] = (mappings, DateTime.UtcNow);
+        
+        _logger.LogInformation(
+            "Retrieved {Count} field mappings for {EntityType} (target: {Target})",
+            mappings.Count, entityType, targetSchemaSubject ?? "default");
+        
+        return mappings;
+    }
+    
+    /// <summary>
+    /// Get value from nested path like "effectivePolicy.permissions"
+    /// </summary>
+    private object? GetNestedValue(Dictionary<string, object?> data, string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
+        
+        var parts = path.Split('.');
+        object? current = data;
+        
+        foreach (var part in parts)
+        {
+            if (current is Dictionary<string, object?> dict)
+            {
+                if (!dict.TryGetValue(part, out current))
+                {
+                    return null;
+                }
+            }
+            else if (current is JsonElement elem)
+            {
+                if (elem.ValueKind == JsonValueKind.Object && elem.TryGetProperty(part, out var prop))
+                {
+                    current = ConvertJsonElement(prop);
+                }
+                else
+                {
+                    return null;
+                }
+            }
+            else
+            {
+                return null;
+            }
+        }
+        
+        return current;
+    }
+    
+    /// <summary>
+    /// Evaluate simple expressions like "firstName + ' ' + lastName"
+    /// </summary>
+    private Task<object?> EvaluateExpressionAsync(
+        string? expression,
+        Dictionary<string, object?> sourceData)
+    {
+        if (string.IsNullOrEmpty(expression))
+        {
+            return Task.FromResult<object?>(null);
+        }
+        
+        try
+        {
+            // Simple string concatenation for now
+            // Format: "field1 + ' ' + field2"
+            if (expression.Contains("+"))
+            {
+                var parts = expression.Split('+')
+                    .Select(p => p.Trim().Trim('\'', '"'))
+                    .ToList();
+                
+                var result = string.Join("", parts.Select(part =>
+                {
+                    // Check if it's a literal string or a field reference
+                    if (part.StartsWith(" ") || !sourceData.ContainsKey(part))
+                    {
+                        return part; // Literal
+                    }
+                    return sourceData[part]?.ToString() ?? "";
+                }));
+                
+                return Task.FromResult<object?>(result);
+            }
+            
+            // TODO: Implement more complex expression evaluation
+            _logger.LogWarning("Complex expression not supported: {Expression}", expression);
+            return Task.FromResult<object?>(null);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error evaluating expression: {Expression}", expression);
+            return Task.FromResult<object?>(null);
+        }
+    }
+    
+    /// <summary>
+    /// Convert JsonElement to appropriate C# type
+    /// </summary>
+    private object? ConvertJsonElement(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetInt32(out var i) ? i : element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Array => element.EnumerateArray().Select(ConvertJsonElement).ToList(),
+            JsonValueKind.Object => ConvertJsonElementToDictionary(element),
+            JsonValueKind.Null => null,
+            _ => element.ToString()
+        };
+    }
+    
+    /// <summary>
+    /// Convert JsonElement object to dictionary
+    /// </summary>
+    private Dictionary<string, object?> ConvertJsonElementToDictionary(JsonElement element)
+    {
+        var dict = new Dictionary<string, object?>();
+        foreach (var prop in element.EnumerateObject())
+        {
+            dict[prop.Name] = ConvertJsonElement(prop.Value);
+        }
+        return dict;
+    }
+    
+    /// <summary>
+    /// Convert dictionary of JsonElements to dictionary of objects
+    /// </summary>
+    private Dictionary<string, object?> ConvertJsonElementToDictionary(
+        Dictionary<string, JsonElement> source)
+    {
+        var result = new Dictionary<string, object?>();
+        foreach (var kvp in source)
+        {
+            result[kvp.Key] = ConvertJsonElement(kvp.Value);
+        }
+        return result;
     }
 
     public async Task<List<FieldMappingDto>> GetMappingsAsync(string entityType)

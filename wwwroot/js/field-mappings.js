@@ -44,7 +44,9 @@ const FieldMappings = (() => {
             currentPair = null;
         });
         document.getElementById('addMappingBtn')?.addEventListener('click', showAddMappingModal);
+        document.getElementById('autoMapBtn')?.addEventListener('click', autoMapCurrentPair);
         document.getElementById('saveMappingBtn')?.addEventListener('click', saveMapping);
+        document.getElementById('saveAllMappingsBtn')?.addEventListener('click', saveAllMappings);
         document.getElementById('generateAndMapBtn')?.addEventListener('click', generateAndMapSchema);
 
         // Mapping type radio change handler
@@ -612,8 +614,8 @@ const FieldMappings = (() => {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        sourceSchema: sourceSchema.map(f => ({ name: f.fieldName, type: f.fieldType })),
-                        targetSchema: targetSchema.map(f => ({ name: f.fieldName, type: f.fieldType }))
+                        SourceSchema: sourceSchema.map(f => ({ Name: f.fieldName, Type: f.fieldType })),
+                        TargetSchema: targetSchema.map(f => ({ Name: f.fieldName, Type: f.fieldType }))
                     })
                 }
             );
@@ -653,7 +655,10 @@ const FieldMappings = (() => {
         document.getElementById('saveMappingBtn').removeAttribute('data-mapping-id');
         document.getElementById('mappingModalLabel').textContent = 'Add Field Mapping';
 
-        // Hide delete button
+        // Show save button and hide delete button
+        const saveBtn = document.getElementById('saveMappingBtn');
+        if (saveBtn) saveBtn.style.display = '';
+        
         const deleteBtn = document.getElementById('deleteMappingBtn');
         if (deleteBtn) deleteBtn.style.display = 'none';
 
@@ -767,6 +772,46 @@ const FieldMappings = (() => {
     }
 
     /**
+     * Save all mappings for the current schema pair
+     */
+    async function saveAllMappings() {
+        if (!currentPair) return;
+
+        try {
+            const saveBtn = document.getElementById('saveAllMappingsBtn');
+            const originalText = saveBtn.innerHTML;
+            saveBtn.disabled = true;
+            saveBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Saving...';
+
+            // The mappings are already saved individually when created/edited
+            // This function serves as a visual confirmation and triggers a refresh
+            await loadSchemaPairs();
+            renderMappingVisualizer();
+
+            // Show success feedback
+            saveBtn.innerHTML = '<i class="bi bi-check-circle-fill"></i> Saved!';
+            saveBtn.classList.remove('btn-success');
+            saveBtn.classList.add('btn-outline-success');
+            
+            setTimeout(() => {
+                saveBtn.innerHTML = originalText;
+                saveBtn.classList.remove('btn-outline-success');
+                saveBtn.classList.add('btn-success');
+                saveBtn.disabled = false;
+            }, 2000);
+
+            showAlert('All mappings saved successfully', 'success');
+        } catch (error) {
+            console.error('Error saving mappings:', error);
+            showAlert('Failed to save mappings: ' + error.message, 'danger');
+            
+            const saveBtn = document.getElementById('saveAllMappingsBtn');
+            saveBtn.disabled = false;
+            saveBtn.innerHTML = '<i class="bi bi-check-circle"></i> Save All Mappings';
+        }
+    }
+
+    /**
      * Show add mapping modal with target field pre-selected
      */
     function showAddMappingModalWithTargetField(targetFieldName) {
@@ -787,7 +832,10 @@ const FieldMappings = (() => {
         document.getElementById('saveMappingBtn').removeAttribute('data-mapping-id');
         document.getElementById('mappingModalLabel').textContent = 'Add Field Mapping';
 
-        // Hide delete button
+        // Show save button and hide delete button
+        const saveBtn = document.getElementById('saveMappingBtn');
+        if (saveBtn) saveBtn.style.display = '';
+        
         const deleteBtn = document.getElementById('deleteMappingBtn');
         if (deleteBtn) deleteBtn.style.display = 'none';
 
@@ -855,18 +903,16 @@ const FieldMappings = (() => {
         document.getElementById('saveMappingBtn').setAttribute('data-mapping-id', id);
         document.getElementById('mappingModalLabel').textContent = 'Edit Field Mapping';
 
-        // Add delete button
-        const modalFooter = document.querySelector('#mappingModal .modal-footer');
-        let deleteBtn = document.getElementById('deleteMappingBtn');
-        if (!deleteBtn) {
-            deleteBtn = document.createElement('button');
-            deleteBtn.id = 'deleteMappingBtn';
-            deleteBtn.className = 'btn btn-danger me-auto';
-            deleteBtn.innerHTML = '<i class="bi bi-trash"></i> Delete';
+        // Show save button (in case it was hidden)
+        const saveBtn = document.getElementById('saveMappingBtn');
+        if (saveBtn) saveBtn.style.display = '';
+
+        // Show and setup delete button
+        const deleteBtn = document.getElementById('deleteMappingBtn');
+        if (deleteBtn) {
+            deleteBtn.style.display = '';
             deleteBtn.onclick = () => deleteMapping(id);
-            modalFooter.prepend(deleteBtn);
         }
-        deleteBtn.style.display = '';
 
         mappingModal.show();
     }
