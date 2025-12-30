@@ -56,6 +56,13 @@ Console.WriteLine("Kafka Enrichment Service configured");
 builder.Services.AddSingleton<ReflectionAvroConverter>();
 builder.Services.AddSingleton<MessageSerializerFactory>();
 
+// Register JSON serializer for DynamicEntityEvent
+builder.Services.AddScoped<IMessageSerializer<DynamicEntityEvent>>(sp =>
+{
+    var logger = sp.GetRequiredService<ILogger<JsonMessageSerializer<DynamicEntityEvent>>>();
+    return new JsonMessageSerializer<DynamicEntityEvent>(logger);
+});
+
 // Register Configuration Service
 builder.Services.AddScoped<IConfigService, ConfigService>();
 
@@ -85,6 +92,12 @@ builder.Services.AddScoped<IEntitySchemaBuilder, EntitySchemaBuilder>();
 
 // Register Field Mapping Service
 builder.Services.AddScoped<IFieldMappingService, FieldMappingService>();
+
+// Register Dynamic Event Builder for flexible Kafka events
+builder.Services.AddScoped<IDynamicEventBuilder, DynamicEventBuilder>();
+
+// Register Policy Evaluation Service for sync/async policy calculation
+builder.Services.AddScoped<IPolicyEvaluationService, PolicyEvaluationService>();
 
 // Register Logout Service for centralized logout
 builder.Services.AddScoped<ILogoutService, LogoutService>();
