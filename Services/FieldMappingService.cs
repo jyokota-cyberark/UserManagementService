@@ -33,7 +33,8 @@ public class FieldMappingService : IFieldMappingService
         string? generatedFieldsJson = null,
         string? effectivePolicyJson = null)
     {
-        var sourceData = new Dictionary<string, object?>();
+        // Use case-insensitive dictionary for field name matching
+        var sourceData = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         
         // 1. Add base entity properties
         sourceData["id"] = user.Id;
@@ -109,13 +110,36 @@ public class FieldMappingService : IFieldMappingService
     }
     
     /// <summary>
-    /// Apply field mappings to transform source data to target schema
+    /// Apply field mappings to transform source data to target schema (without context)
     /// </summary>
     public async Task<Dictionary<string, object?>> ApplyMappingsAsync(
         Dictionary<string, object?> sourceData,
         List<FieldMapping> mappings)
     {
-        var targetData = new Dictionary<string, object?>();
+        return await ApplyMappingsWithContextAsync(sourceData, mappings, null);
+    }
+    
+    /// <summary>
+    /// Apply field mappings with permission/policy evaluation context
+    /// </summary>
+    public async Task<Dictionary<string, object?>> ApplyMappingsWithContextAsync(
+        Dictionary<string, object?> sourceData,
+        List<FieldMapping> mappings,
+        PermissionEvaluationContext? context)
+    {
+        var startTime = DateTime.UtcNow;
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        
+        // Use case-insensitive dictionary for target field names
+        var targetData = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        
+        // Extract entity info for history logging
+        var entityType = mappings.FirstOrDefault()?.EntityType ?? "Unknown";
+        var entityId = sourceData.ContainsKey("id") ? Convert.ToInt32(sourceData["id"]) : 0;
+        
+        var appliedRules = new List<object>();
+        string? errorMessage = null;
+        var success = true;
         
         foreach (var mapping in mappings.Where(m => m.IsActive))
         {
@@ -128,13 +152,29 @@ public class FieldMappingService : IFieldMappingService
                     case "direct":
                         // Copy source field to target field
                         value = GetNestedValue(sourceData, mapping.SourceFieldName);
+                        appliedRules.Add(new
+                        {
+                            mappingId = mapping.Id,
+                            type = "direct",
+                            sourceField = mapping.SourceFieldName,
+                            targetField = mapping.TargetFieldName
+                        });
                         break;
                         
                     case "calculated":
-                        // Evaluate expression
-                        value = await EvaluateExpressionAsync(
+                    case "computed":
+                        // Evaluate expression with context
+                        value = await EvaluateExpressionWithContextAsync(
                             mapping.CustomExpression, 
-                            sourceData);
+                            sourceData,
+                            context);
+                        appliedRules.Add(new
+                        {
+                            mappingId = mapping.Id,
+                            type = "calculated",
+                            targetField = mapping.TargetFieldName,
+                            expression = mapping.CustomExpression
+                        });
                         break;
                         
                     case "rule":
@@ -143,6 +183,14 @@ public class FieldMappingService : IFieldMappingService
                             "Transformation rule mapping not yet implemented for field {Field}",
                             mapping.TargetFieldName);
                         value = GetNestedValue(sourceData, mapping.SourceFieldName);
+                        appliedRules.Add(new
+                        {
+                            mappingId = mapping.Id,
+                            type = "rule",
+                            sourceField = mapping.SourceFieldName,
+                            targetField = mapping.TargetFieldName,
+                            status = "not_implemented"
+                        });
                         break;
                         
                     default:
@@ -159,10 +207,49 @@ public class FieldMappingService : IFieldMappingService
             }
             catch (Exception ex)
             {
+                success = false;
+                errorMessage = ex.Message;
                 _logger.LogError(ex, 
                     "Error applying mapping for target field {Field}",
                     mapping.TargetFieldName);
+                
+                appliedRules.Add(new
+                {
+                    mappingId = mapping.Id,
+                    targetField = mapping.TargetFieldName,
+                    error = ex.Message
+                });
             }
+        }
+        
+        sw.Stop();
+        
+        // Log transformation history
+        try
+        {
+            var history = new TransformationEngine.Integration.Models.TransformationHistory
+            {
+                EntityType = entityType,
+                EntityId = entityId,
+                Mode = "FieldMapping",
+                RulesApplied = JsonSerializer.Serialize(appliedRules),
+                TransformationDuration = sw.ElapsedMilliseconds,
+                Success = success,
+                ErrorMessage = errorMessage,
+                UsedFallback = false,
+                CreatedAt = startTime
+            };
+            
+            _context.TransformationHistory.Add(history);
+            await _context.SaveChangesAsync();
+            
+            _logger.LogInformation(
+                "Logged transformation history for {EntityType} {EntityId}: {MappingCount} mappings in {Duration}ms",
+                entityType, entityId, mappings.Count, sw.ElapsedMilliseconds);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to log transformation history");
         }
         
         _logger.LogDebug(
@@ -257,10 +344,17 @@ public class FieldMappingService : IFieldMappingService
         {
             if (current is Dictionary<string, object?> dict)
             {
-                if (!dict.TryGetValue(part, out current))
+                // Case-insensitive key lookup
+                var entry = dict.FirstOrDefault(kvp => 
+                    string.Equals(kvp.Key, part, StringComparison.OrdinalIgnoreCase));
+                    
+                if (entry.Key == null)
                 {
+                    _logger.LogDebug("Field '{Field}' not found in dictionary (case-insensitive search)", part);
                     return null;
                 }
+                
+                current = entry.Value;
             }
             else if (current is JsonElement elem)
             {
@@ -282,50 +376,149 @@ public class FieldMappingService : IFieldMappingService
         return current;
     }
     
+    private async Task<object?> EvaluateExpressionAsync(string? expression, Dictionary<string, object?> sourceData)
+    {
+        return await EvaluateExpressionWithContextAsync(expression, sourceData, null);
+    }
+    
     /// <summary>
-    /// Evaluate simple expressions like "firstName + ' ' + lastName"
+    /// Evaluate Cedar-like expression with permission evaluation context
     /// </summary>
-    private Task<object?> EvaluateExpressionAsync(
-        string? expression,
-        Dictionary<string, object?> sourceData)
+    private async Task<object?> EvaluateExpressionWithContextAsync(
+        string? expression, 
+        Dictionary<string, object?> sourceData,
+        PermissionEvaluationContext? context)
     {
         if (string.IsNullOrEmpty(expression))
-        {
-            return Task.FromResult<object?>(null);
-        }
+            return null;
+            
+        var result = expression;
         
-        try
+        // Replace context.principal.* references with actual values
+        if (context != null)
         {
-            // Simple string concatenation for now
-            // Format: "field1 + ' ' + field2"
-            if (expression.Contains("+"))
+            result = result.Replace("context.principal.id", context.Principal.Id.ToString());
+            result = result.Replace("context.principal.type", $"\"{context.Principal.Type}\"");
+            
+            // Handle role names
+            if (context.Principal.RoleNames.Any())
             {
-                var parts = expression.Split('+')
-                    .Select(p => p.Trim().Trim('\'', '"'))
-                    .ToList();
-                
-                var result = string.Join("", parts.Select(part =>
-                {
-                    // Check if it's a literal string or a field reference
-                    if (part.StartsWith(" ") || !sourceData.ContainsKey(part))
-                    {
-                        return part; // Literal
-                    }
-                    return sourceData[part]?.ToString() ?? "";
-                }));
-                
-                return Task.FromResult<object?>(result);
+                var rolesStr = string.Join(",", context.Principal.RoleNames.Select(r => $"\"{r}\""));
+                result = result.Replace("context.principal.roleNames", $"[{rolesStr}]");
             }
             
-            // TODO: Implement more complex expression evaluation
-            _logger.LogWarning("Complex expression not supported: {Expression}", expression);
-            return Task.FromResult<object?>(null);
+            // Handle context.principal.roleNames.contains("RoleName")
+            if (result.Contains("context.principal.roleNames.contains("))
+            {
+                var containsMatch = System.Text.RegularExpressions.Regex.Match(
+                    result, @"context\.principal\.roleNames\.contains\(['""]([^'""]+)['""]\)");
+                    
+                if (containsMatch.Success)
+                {
+                    var roleName = containsMatch.Groups[1].Value;
+                    var hasRole = context.Principal.RoleNames.Contains(roleName);
+                    result = result.Replace(containsMatch.Value, hasRole.ToString().ToLower());
+                }
+            }
+            
+            // Replace custom attributes from context
+            foreach (var kvp in context.Attributes)
+            {
+                var placeholder = $"context.{kvp.Key}";
+                if (result.Contains(placeholder))
+                {
+                    result = result.Replace(placeholder, kvp.Value?.ToString() ?? "null");
+                }
+            }
+            
+            // Replace principal attributes
+            foreach (var kvp in context.Principal.Attributes)
+            {
+                var placeholder = $"context.principal.{kvp.Key}";
+                if (result.Contains(placeholder))
+                {
+                    result = result.Replace(placeholder, $"\"{kvp.Value}\"");
+                }
+            }
         }
-        catch (Exception ex)
+        
+        // Replace principal.* references from sourceData
+        foreach (var kvp in sourceData)
         {
-            _logger.LogError(ex, "Error evaluating expression: {Expression}", expression);
-            return Task.FromResult<object?>(null);
+            // Support both {fieldName} and principal.fieldName syntax
+            result = result.Replace($"{{{kvp.Key}}}", kvp.Value?.ToString() ?? "");
+            result = result.Replace($"principal.{kvp.Key}", $"\"{kvp.Value}\"");
         }
+        
+        // Handle simple conditional expressions: if X then Y else Z
+        if (result.Contains(" if ") && result.Contains(" then ") && result.Contains(" else "))
+        {
+            var conditionalMatch = System.Text.RegularExpressions.Regex.Match(
+                result, @"if\s+(.+?)\s+then\s+(.+?)\s+else\s+(.+)");
+                
+            if (conditionalMatch.Success)
+            {
+                var condition = conditionalMatch.Groups[1].Value.Trim();
+                var trueValue = conditionalMatch.Groups[2].Value.Trim().Trim('"');
+                var falseValue = conditionalMatch.Groups[3].Value.Trim().Trim('"');
+                
+                // Evaluate simple conditions
+                bool conditionResult = EvaluateSimpleCondition(condition);
+                return conditionResult ? trueValue : falseValue;
+            }
+        }
+        
+        // Handle string concatenation with ++
+        if (result.Contains("++"))
+        {
+            var parts = result.Split(new[] { "++" }, StringSplitOptions.TrimEntries);
+            return string.Join("", parts.Select(p => p.Trim('"', ' ')));
+        }
+        
+        // Remove quotes if it's a quoted string
+        result = result.Trim('"');
+        
+        return result;
+    }
+    
+    /// <summary>
+    /// Evaluate simple conditions like "true", "false", "X == Y"
+    /// </summary>
+    private bool EvaluateSimpleCondition(string condition)
+    {
+        condition = condition.Trim();
+        
+        if (condition.Equals("true", StringComparison.OrdinalIgnoreCase))
+            return true;
+            
+        if (condition.Equals("false", StringComparison.OrdinalIgnoreCase))
+            return false;
+            
+        // Handle simple equality checks: "value" == "value"
+        if (condition.Contains("=="))
+        {
+            var parts = condition.Split(new[] { "==" }, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2)
+            {
+                var left = parts[0].Trim('"', ' ');
+                var right = parts[1].Trim('"', ' ');
+                return left.Equals(right, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        
+        // Handle simple inequality checks: "value" != "value"
+        if (condition.Contains("!="))
+        {
+            var parts = condition.Split(new[] { "!=" }, StringSplitOptions.TrimEntries);
+            if (parts.Length == 2)
+            {
+                var left = parts[0].Trim('"', ' ');
+                var right = parts[1].Trim('"', ' ');
+                return !left.Equals(right, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        
+        return false;
     }
     
     /// <summary>
@@ -470,6 +663,7 @@ public class FieldMappingService : IFieldMappingService
             Priority = request.Priority,
             IsActive = request.IsActive,
             IsDefault = false,
+            IsCommitted = false,  // New mappings are pending until committed
             CreatedAt = DateTime.UtcNow
         };
 
@@ -666,9 +860,12 @@ public class FieldMappingService : IFieldMappingService
             CustomExpression = mapping.CustomExpression,
             Priority = mapping.Priority,
             IsActive = mapping.IsActive,
+            IsCommitted = mapping.IsCommitted,
             Status = DetermineStatus(mapping),
             CreatedAt = mapping.CreatedAt,
-            UpdatedAt = mapping.UpdatedAt
+            UpdatedAt = mapping.UpdatedAt,
+            CommittedAt = mapping.CommittedAt,
+            CommittedBy = mapping.CommittedBy
         };
     }
 

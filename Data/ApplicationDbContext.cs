@@ -41,6 +41,9 @@ public class ApplicationDbContext : DbContext
 
     // Field Mapping tables
     public DbSet<FieldMapping> FieldMappings { get; set; }
+    
+    // Schema Change Audit tables
+    public DbSet<SchemaChangeLog> SchemaChangeLogs { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

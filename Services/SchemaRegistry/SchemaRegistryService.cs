@@ -54,6 +54,12 @@ public class SchemaRegistryService : ISchemaRegistryService
 
     public async Task<Schema?> GetSchemaAsync(string entityType)
     {
+        var metadata = await GetLatestSchemaMetadataAsync(entityType);
+        return metadata?.Schema;
+    }
+
+    public async Task<RegisteredSchema?> GetLatestSchemaMetadataAsync(string entityType)
+    {
         await InitializeAsync();
 
         if (!_isAvailable || _client is null)
@@ -66,8 +72,9 @@ public class SchemaRegistryService : ISchemaRegistryService
             
             if (schemaMetadata is not null)
             {
-                _logger.LogDebug("Retrieved schema for {Subject}: version {Version}", subject, schemaMetadata.Version);
-                return schemaMetadata.Schema;
+                _logger.LogDebug("Retrieved schema for {Subject}: version {Version}, ID {Id}", 
+                    subject, schemaMetadata.Version, schemaMetadata.Id);
+                return schemaMetadata;
             }
 
             _logger.LogWarning("No schema found for subject {Subject}", subject);
@@ -81,6 +88,39 @@ public class SchemaRegistryService : ISchemaRegistryService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error retrieving schema for {EntityType}", entityType);
+            return null;
+        }
+    }
+
+    public async Task<RegisteredSchema?> GetLatestSchemaMetadataBySubjectAsync(string subject)
+    {
+        await InitializeAsync();
+
+        if (!_isAvailable || _client is null)
+            return null;
+
+        try
+        {
+            var schemaMetadata = await _client.GetLatestSchemaAsync(subject);
+            
+            if (schemaMetadata is not null)
+            {
+                _logger.LogDebug("Retrieved schema for {Subject}: version {Version}, ID {Id}", 
+                    subject, schemaMetadata.Version, schemaMetadata.Id);
+                return schemaMetadata;
+            }
+
+            _logger.LogWarning("No schema found for subject {Subject}", subject);
+            return null;
+        }
+        catch (SchemaRegistryException ex) when (ex.ErrorCode == 40401)
+        {
+            _logger.LogWarning("Subject {Subject} not found in schema registry", subject);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving schema for subject {Subject}", subject);
             return null;
         }
     }
@@ -129,6 +169,8 @@ public class SchemaRegistryService : ISchemaRegistryService
 
     public async Task<bool> IsAvailableAsync()
     {
+        await InitializeAsync();
+        
         if (_client is null)
             return false;
 

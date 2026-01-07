@@ -2,6 +2,7 @@ using Confluent.Kafka;
 using System.Text.Json;
 using UserManagementService.Models;
 using UserManagementService.Services.Serialization;
+using EntityContracts.Serialization;
 
 namespace UserManagementService.Services;
 

@@ -118,9 +118,9 @@
                                 </li>
                                 <li><hr class="dropdown-divider"></li>
                                 <li>
-                                    <a class="dropdown-item" href="/api/transformation-history/statistics" target="_blank">
-                                        <i class="bi bi-graph-up text-info"></i> History & Stats
-                                        <small class="d-block text-muted">View transformation history</small>
+                                    <a class="dropdown-item" asp-area="" asp-page="/TransformationHistory">
+                                        <i class="bi bi-clock-history text-info"></i> Transformation History
+                                        <small class="d-block text-muted">View field mapping execution log</small>
                                     </a>
                                 </li>
                             </ul>
@@ -130,6 +130,12 @@
                                 <i class="bi bi-bug-fill"></i> Debug
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="debugDropdown">
+                                <li>
+                                    <a class="dropdown-item" asp-area="" asp-page="/FieldMappingTest">
+                                        <i class="bi bi-arrow-repeat text-primary"></i> Field Mappings Test
+                                        <small class="d-block text-muted">Field mappings operations</small>
+                                    </a>
+                                </li>
                                 <li>
                                     <a class="dropdown-item" asp-area="" asp-page="/SyncConsole">
                                         <i class="bi bi-arrow-repeat text-primary"></i> Sync Console
@@ -227,19 +233,6 @@
             @RenderBody()
         </main>
     </div>
-
-    <footer id="mainFooter" class="border-top footer text-muted bg-light mt-5">
-        <div class="container py-3">
-            <div class="d-flex justify-content-between align-items-center">
-                <div>
-                    &copy; 2025 - User Management System
-                </div>
-                <div>
-                    <i class="bi bi-code-slash"></i> Built with ASP.NET Core
-                </div>
-            </div>
-        </div>
-    </footer>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>

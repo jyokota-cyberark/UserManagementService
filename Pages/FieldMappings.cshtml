@@ -63,9 +63,9 @@
                             <i class="bi bi-plus"></i>
                             Add Mapping
                         </button>
-                        <button class="btn btn-success btn-sm" id="saveAllMappingsBtn">
-                            <i class="bi bi-check-circle"></i>
-                            Save All Mappings
+                        <button class="btn btn-warning btn-sm" id="saveAllMappingsBtn" title="Commit all pending mappings to Kafka schema">
+                            <i class="bi bi-cloud-upload"></i>
+                            Commit All Pending
                         </button>
                         <button class="btn btn-outline-light btn-sm" id="closeMappingViewerBtn">
                             <i class="bi bi-x-lg"></i>
@@ -214,10 +214,17 @@
                 </div>
 
                 <div class="mb-3">
-                    <label for="targetFieldSelect" class="form-label fw-bold">Target Field *</label>
-                    <select id="targetFieldSelect" class="form-select">
-                        <option value="">-- Select Target Field --</option>
-                    </select>
+                    <label for="targetFieldInput" class="form-label fw-bold">Target Field *</label>
+                    <input type="text" id="targetFieldInput" class="form-control" 
+                           placeholder="Enter target field name (e.g., displayNameWithRole)"
+                           list="targetFieldSuggestions">
+                    <datalist id="targetFieldSuggestions">
+                        <!-- Populated dynamically with existing fields -->
+                    </datalist>
+                    <small class="form-text text-muted">
+                        <i class="bi bi-info-circle"></i> 
+                        Enter an existing field name or create a new one. New fields will prompt for schema update.
+                    </small>
                 </div>
 
                 <div class="mb-3">
@@ -251,7 +258,150 @@
 
                 <div id="expressionContainer" class="mb-3" style="display: none;">
                     <label for="mappingRuleInput" class="form-label fw-bold">Expression</label>
-                    <textarea id="mappingRuleInput" class="form-control font-monospace" rows="5"></textarea>
+                    <textarea id="mappingRuleInput" class="form-control font-monospace" rows="5" 
+                              placeholder="Enter Cedar-like expression..."></textarea>
+                    
+                    <!-- Expression Help Section -->
+                    <div class="accordion mt-2" id="expressionHelpAccordion">
+                        <div class="accordion-item">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button collapsed" type="button" 
+                                        data-bs-toggle="collapse" data-bs-target="#expressionHelp">
+                                    <i class="bi bi-question-circle me-2"></i>
+                                    <strong>Expression Help & Examples</strong>
+                                </button>
+                            </h2>
+                            <div id="expressionHelp" class="accordion-collapse collapse" 
+                                 data-bs-parent="#expressionHelpAccordion">
+                                <div class="accordion-body">
+                                    <!-- Context Variables -->
+                                    <h6 class="fw-bold mb-2">
+                                        <i class="bi bi-database"></i> Available Context
+                                    </h6>
+                                    <ul class="small mb-3">
+                                        <li><code>context.source.<em>fieldName</em></code> - Source entity fields (id, firstName, lastName, email, etc.)</li>
+                                        <li><code>context.source.effectivePolicy.applications</code> - Array of user's application permissions</li>
+                                        <li><code>context.source.effectivePolicy.permissions</code> - Permission strings (read, write, system:admin, etc.)</li>
+                                        <li><code>context.source.effectivePolicy.roleIds</code> - Array of inherited role IDs</li>
+                                        <li><code>context.source.effectivePolicy.constraints</code> - Policy constraints (time/IP restrictions)</li>
+                                        <li><code>context.principal.id</code> - User ID</li>
+                                        <li><code>context.principal.type</code> - Principal type (usually "User")</li>
+                                        <li><code>context.principal.roleNames</code> - Array of role names</li>
+                                        <li><code>context.principal.attributes.<em>field</em></code> - User attributes (department, jobTitle, isActive)</li>
+                                    </ul>
+
+                                    <!-- Syntax Guide -->
+                                    <h6 class="fw-bold mb-2">
+                                        <i class="bi bi-code-square"></i> Expression Syntax
+                                    </h6>
+                                    <table class="table table-sm table-bordered small mb-3">
+                                        <thead>
+                                            <tr>
+                                                <th>Operator</th>
+                                                <th>Description</th>
+                                                <th>Example</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td><code>++</code></td>
+                                                <td>String concatenation</td>
+                                                <td><code>"Hello" ++ " " ++ "World"</code></td>
+                                            </tr>
+                                            <tr>
+                                                <td><code>==</code></td>
+                                                <td>Equals comparison</td>
+                                                <td><code>dept == "Engineering"</code></td>
+                                            </tr>
+                                            <tr>
+                                                <td><code>!=</code></td>
+                                                <td>Not equals</td>
+                                                <td><code>status != "Inactive"</code></td>
+                                            </tr>
+                                            <tr>
+                                                <td><code>if/then/else</code></td>
+                                                <td>Conditional</td>
+                                                <td><code>if condition then "A" else "B"</code></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+
+                                    <!-- Examples -->
+                                    <h6 class="fw-bold mb-2">
+                                        <i class="bi bi-lightbulb"></i> Example Expressions
+                                    </h6>
+                                    
+                                    <div class="mb-3">
+                                        <strong>1. Simple Concatenation</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>context.source.firstName ++ " " ++ context.source.lastName</code></pre>
+                                        <small class="text-muted">Result: "John Smith"</small>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>2. Add Role Badge</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>if context.principal.roleNames.contains("Administrators") 
+then context.source.firstName ++ " (Admin)" 
+else context.source.firstName</code></pre>
+                                        <small class="text-muted">Result: "John (Admin)" or "John"</small>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>3. Department-Based Priority</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>if context.principal.attributes.department == "Engineering" 
+then "HIGH" 
+else "NORMAL"</code></pre>
+                                        <small class="text-muted">Result: "HIGH" or "NORMAL"</small>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>4. Role Indicator</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>if context.principal.roleNames.contains("Administrators") 
+then "ADMIN_USER" 
+else "REGULAR_USER"</code></pre>
+                                        <small class="text-muted">Result: "ADMIN_USER" or "REGULAR_USER"</small>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>5. Multiple Conditions</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>if context.principal.attributes.isActive == "true" 
+then if context.principal.attributes.department == "Engineering" 
+     then "ACTIVE_ENG" 
+     else "ACTIVE_OTHER" 
+else "INACTIVE"</code></pre>
+                                        <small class="text-muted">Result: "ACTIVE_ENG", "ACTIVE_OTHER", or "INACTIVE"</small>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>6. Access Source Field</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>context.source.department ++ " - " ++ context.source.jobTitle</code></pre>
+                                        <small class="text-muted">Result: "Engineering - Senior Developer"</small>
+                                    </div>
+
+                                    <div class="mb-3">
+                                        <strong>7. Permission-Based Access Level</strong>
+                                        <pre class="bg-light p-2 rounded small mb-1"><code>if context.source.effectivePolicy.permissions.contains("system:admin") 
+then "SYSTEM_ADMINISTRATOR" 
+else if context.source.effectivePolicy.permissions.contains("write") 
+     then "EDITOR" 
+     else "VIEWER"</code></pre>
+                                        <small class="text-muted">Result: "SYSTEM_ADMINISTRATOR", "EDITOR", or "VIEWER" based on user's permissions</small>
+                                    </div>
+
+                                    <!-- Tips -->
+                                    <div class="alert alert-info small mb-0">
+                                        <strong><i class="bi bi-info-circle"></i> Tips:</strong>
+                                        <ul class="mb-0 mt-1">
+                                            <li>Use <code>context.source</code> to access original entity fields</li>
+                                            <li>Use <code>context.principal</code> to access user context and roles</li>
+                                            <li>String values should be in quotes: <code>"Engineering"</code></li>
+                                            <li>Test your expressions using the <a href="/FieldMappingTest" target="_blank">Dry Run Test UI</a></li>
+                                            <li>Expressions are case-insensitive for field names</li>
+                                        </ul>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
@@ -321,6 +471,44 @@
             border-color: #198754;
         }
 
+        .field-item.new-field {
+            background: #cff4fc;
+            border-color: #0dcaf0;
+            position: relative;
+        }
+
+        .field-item.pending-mapping {
+            background: #fff3cd;
+            border-color: #ffc107;
+            position: relative;
+        }
+
+        .field-item.pending-mapping::after {
+            content: "⏳";
+            position: absolute;
+            right: 8px;
+            top: 8px;
+            font-size: 1.2rem;
+            opacity: 0.6;
+        }
+
+        .field-item.new-field::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: linear-gradient(180deg, #0dcaf0, #0a58ca);
+            border-radius: 6px 0 0 6px;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @@keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
         .field-item.selected {
             background: #cfe2ff;
             border-color: #0d6efd;
@@ -345,6 +533,19 @@
             stroke: #fd7e14;
         }
 
+        .connection-line.pending {
+            stroke: #ffc107;
+            stroke-dasharray: 5, 5;
+            stroke-width: 3;
+            animation: dash 1s linear infinite;
+        }
+
+        @@keyframes dash {
+            to {
+                stroke-dashoffset: -10;
+            }
+        }
+
         .connection-line:hover {
             stroke-width: 3;
         }
@@ -363,6 +564,65 @@
             border-left: 4px solid #0d6efd !important;
         }
     </style>
+    
+    <!-- Schema Field Confirmation Modal -->
+    <div class="modal fade" id="schemaFieldConfirmModal" tabindex="-1">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title">
+                        <i class="bi bi-exclamation-triangle"></i> Confirm Schema Changes
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info">
+                        <i class="bi bi-info-circle"></i>
+                        <strong>New Target Fields Detected</strong>
+                        <p class="mb-0">
+                            The following fields do not exist in the target schema <strong id="confirmTargetSchema"></strong>.
+                            They will be automatically created when you save.
+                        </p>
+                    </div>
+                    
+                    <table class="table table-sm" id="newFieldsTable">
+                        <thead>
+                            <tr>
+                                <th>Field Name</th>
+                                <th>Suggested Type</th>
+                                <th>Required?</th>
+                                <th>Default Value</th>
+                                <th>Description</th>
+                            </tr>
+                        </thead>
+                        <tbody id="newFieldsTableBody">
+                            <!-- Dynamically populated -->
+                        </tbody>
+                    </table>
+                    
+                    <div class="alert alert-warning">
+                        <i class="bi bi-shield-exclamation"></i>
+                        <strong>Impact:</strong>
+                        <ul class="mb-0">
+                            <li>Schema version will be incremented</li>
+                            <li>New fields will be optional (nullable) by default for backward compatibility</li>
+                            <li>All existing consumers should continue working</li>
+                            <li>Change will be logged in audit trail</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
+                        <i class="bi bi-x-circle"></i> Cancel
+                    </button>
+                    <button type="button" class="btn btn-warning" id="confirmSchemaChangesBtn">
+                        <i class="bi bi-check-circle"></i> Confirm and Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
     <script src="~/js/field-mappings.js"></script>
     <script>
         document.addEventListener('DOMContentLoaded', function() {

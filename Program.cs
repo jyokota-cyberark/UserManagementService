@@ -23,6 +23,52 @@ builder.Services.AddSingleton<ILoggerProvider, FileLoggerProvider>();
 
 // Add ApplicationDbContext with PostgreSQL
 var defaultConnection = builder.Configuration.GetConnectionString("DefaultConnection")!;
+
+// Replace environment variable placeholders
+var postgresPassword = Environment.GetEnvironmentVariable("POSTGRES_PASSWORD");
+
+// Fallback: read from .env file if environment variable not set
+if (string.IsNullOrEmpty(postgresPassword))
+{
+    // Try multiple possible paths for .env
+    var possiblePaths = new[]
+    {
+        Path.Combine(AppContext.BaseDirectory, "../../../.env"),
+        Path.Combine(AppContext.BaseDirectory, "../../.env"),
+        Path.Combine(Directory.GetCurrentDirectory(), ".env"),
+        "/Users/jason.yokota/Code/InventorySystem/.env"
+    };
+
+    foreach (var envPath in possiblePaths)
+    {
+        if (File.Exists(envPath))
+        {
+            Console.WriteLine($"📝 Loading .env from: {envPath}");
+            var lines = File.ReadAllLines(envPath);
+            var passwordLine = lines.FirstOrDefault(l => l.StartsWith("POSTGRES_PASSWORD="));
+            if (passwordLine != null)
+            {
+                postgresPassword = passwordLine.Split('=')[1].Trim();
+                Console.WriteLine($"✅ Found POSTGRES_PASSWORD");
+                break;
+            }
+        }
+    }
+}
+
+if (!string.IsNullOrEmpty(postgresPassword))
+{
+    Console.WriteLine($"🔐 Substituting password placeholder");
+    Console.WriteLine($"   Password found: '{postgresPassword}'");
+    defaultConnection = defaultConnection.Replace("${POSTGRES_PASSWORD}", postgresPassword);
+    Console.WriteLine($"✅ Connection string configured");
+    Console.WriteLine($"   Final connection: {defaultConnection.Replace(postgresPassword, "***")}");
+}
+else
+{
+    Console.WriteLine($"⚠️ WARNING: POSTGRES_PASSWORD not found in environment or .env file");
+}
+
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(defaultConnection, o => o.SetPostgresVersion(9, 6)));
 
@@ -52,15 +98,18 @@ builder.Services.AddSingleton<IConfigurableKafkaProducerService, ConfigurableKaf
 builder.Services.AddHostedService<KafkaEnrichmentService>();
 Console.WriteLine("Kafka Enrichment Service configured");
 
-// Register Serialization Services
-builder.Services.AddSingleton<ReflectionAvroConverter>();
+// Register Serialization Services (using centralized EntityContracts implementations)
+builder.Services.AddSingleton<EntityContracts.Serialization.IAvroConverter, EntityContracts.Serialization.ReflectionAvroConverter>();
 builder.Services.AddSingleton<MessageSerializerFactory>();
 
+// Register Schema Registry Adapter (bridges ISchemaRegistryService to ISchemaRegistryAdapter)
+builder.Services.AddScoped<EntityContracts.Serialization.ISchemaRegistryAdapter, UserManagementService.Services.SchemaRegistry.SchemaRegistryAdapter>();
+
 // Register JSON serializer for DynamicEntityEvent
-builder.Services.AddScoped<IMessageSerializer<DynamicEntityEvent>>(sp =>
+builder.Services.AddScoped<EntityContracts.Serialization.IMessageSerializer<DynamicEntityEvent>>(sp =>
 {
-    var logger = sp.GetRequiredService<ILogger<JsonMessageSerializer<DynamicEntityEvent>>>();
-    return new JsonMessageSerializer<DynamicEntityEvent>(logger);
+    var logger = sp.GetRequiredService<ILogger<EntityContracts.Serialization.JsonMessageSerializer<DynamicEntityEvent>>>();
+    return new EntityContracts.Serialization.JsonMessageSerializer<DynamicEntityEvent>(logger);
 });
 
 // Register Configuration Service
@@ -124,6 +173,9 @@ builder.Services.AddScoped<IBottleneckAnalysisService, BottleneckAnalysisService
 // Register Outbox Publisher Service (background service)
 builder.Services.AddHostedService<OutboxPublisherService>();
 
+// Register Schema Initialization Service (registers schemas at startup)
+builder.Services.AddHostedService<UserManagementService.Services.SchemaRegistry.SchemaInitializationService>();
+
 // Register HttpClientFactory for HTTP sync
 builder.Services.AddHttpClient();
 
@@ -174,6 +226,10 @@ builder.Services.AddSession(options =>
 
 // Register Schema Registry Service
 builder.Services.AddScoped<UserManagementService.Services.SchemaRegistry.ISchemaRegistryService, UserManagementService.Services.SchemaRegistry.SchemaRegistryService>();
+
+// Register Schema Field Validation and Management Services
+builder.Services.AddScoped<ISchemaFieldValidator, SchemaFieldValidator>();
+builder.Services.AddScoped<ISchemaFieldManager, SchemaFieldManager>();
 
 // Add SignalR for real-time notifications
 builder.Services.AddSignalR();
@@ -229,7 +285,11 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization();
 
 // Add MVC and Razor Pages support
-builder.Services.AddControllersWithViews();
+builder.Services.AddControllersWithViews()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+    });
 builder.Services.AddRazorPages(options =>
 {
     // Require authentication for all pages by default

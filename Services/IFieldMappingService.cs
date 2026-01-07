@@ -26,6 +26,11 @@ public interface IFieldMappingService
         Dictionary<string, object?> sourceData,
         List<FieldMapping> mappings);
     
+    Task<Dictionary<string, object?>> ApplyMappingsWithContextAsync(
+        Dictionary<string, object?> sourceData,
+        List<FieldMapping> mappings,
+        PermissionEvaluationContext? context);
+    
     Task<Dictionary<string, object?>> TransformUserToTargetSchemaAsync(
         User user,
         string? targetSchemaSubject = null);

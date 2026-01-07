@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using UserManagementService.Data;
 using UserManagementService.Models;
 using UserManagementService.Services;
 
@@ -10,15 +12,18 @@ public class FieldMappingController : ControllerBase
 {
     private readonly IEntitySchemaBuilder _schemaBuilder;
     private readonly IFieldMappingService _fieldMappingService;
+    private readonly ApplicationDbContext _context;
     private readonly ILogger<FieldMappingController> _logger;
 
     public FieldMappingController(
         IEntitySchemaBuilder schemaBuilder,
         IFieldMappingService fieldMappingService,
+        ApplicationDbContext context,
         ILogger<FieldMappingController> logger)
     {
         _schemaBuilder = schemaBuilder;
         _fieldMappingService = fieldMappingService;
+        _context = context;
         _logger = logger;
     }
 
@@ -371,4 +376,440 @@ public class FieldMappingController : ControllerBase
         // For now, return a placeholder response
         return Ok(new { message = "Use /api/transformationrules endpoint" });
     }
+    
+    /// <summary>
+    /// DRY RUN: Preview field mapping transformations with context-aware evaluation
+    /// Shows exactly what values would be calculated for a user including role and policy context
+    /// </summary>
+    /// <param name="request">Preview request with user ID and target schema</param>
+    /// <returns>Detailed preview of field transformations</returns>
+    [HttpPost("preview")]
+    public async Task<ActionResult<PreviewFieldMappingResult>> PreviewFieldMappings([FromBody] PreviewFieldMappingRequest request)
+    {
+        try
+        {
+            _logger.LogInformation(
+                "Previewing field mappings for User {UserId} -> {Schema}",
+                request.UserId, request.TargetSchemaSubject);
+            
+            // 1. Fetch user with roles
+            var user = await _context.Users
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
+                .FirstOrDefaultAsync(u => u.Id == request.UserId);
+            
+            if (user == null)
+            {
+                return NotFound(new { error = $"User {request.UserId} not found" });
+            }
+            
+            var roleNames = user.UserRoles.Select(ur => ur.Role.RoleName).ToList();
+            var roleIds = user.UserRoles.Select(ur => ur.RoleId).ToList();
+            
+            // 2. Build source data from user entity
+            var sourceData = new Dictionary<string, object?>
+            {
+                ["userId"] = user.Id,
+                ["firstName"] = user.FirstName,
+                ["lastName"] = user.LastName,
+                ["email"] = user.Email,
+                ["phoneNumber"] = user.PhoneNumber,
+                ["department"] = user.Department,
+                ["jobTitle"] = user.JobTitle,
+                ["address"] = user.Address,
+                ["city"] = user.City,
+                ["country"] = user.Country,
+                ["isActive"] = user.IsActive,
+                ["createdDate"] = user.CreatedDate,
+                ["updatedDate"] = user.UpdatedDate
+            };
+            
+            // 3. Build evaluation context with role information
+            var evalContext = new PermissionEvaluationContext
+            {
+                Principal = new PrincipalInfo
+                {
+                    Id = user.Id,
+                    Type = "User",
+                    RoleIds = roleIds,
+                    RoleNames = roleNames,
+                    Attributes = new Dictionary<string, object>
+                    {
+                        ["email"] = user.Email ?? "",
+                        ["department"] = user.Department ?? "",
+                        ["jobTitle"] = user.JobTitle ?? "",
+                        ["isActive"] = user.IsActive
+                    }
+                },
+                TenantId = 1,
+                Timestamp = DateTime.UtcNow,
+                Attributes = new Dictionary<string, object>
+                {
+                    ["previewMode"] = true
+                }
+            };
+            
+            // 4. Get field mappings
+            var mappings = await _fieldMappingService.GetMappingsForPairAsync(
+                "User", 
+                request.TargetSchemaSubject);
+            
+            if (mappings == null || !mappings.Any())
+            {
+                return Ok(new PreviewFieldMappingResult
+                {
+                    User = new UserPreviewInfo
+                    {
+                        Id = user.Id,
+                        FullName = user.FullName,
+                        Email = user.Email ?? "",
+                        Department = user.Department ?? "",
+                        JobTitle = user.JobTitle ?? "",
+                        IsActive = user.IsActive,
+                        Roles = roleNames
+                    },
+                    Context = new EvaluationContextPreview
+                    {
+                        PrincipalId = user.Id,
+                        PrincipalType = "User",
+                        RoleNames = roleNames,
+                        Attributes = evalContext.Principal.Attributes
+                    },
+                    SourceData = sourceData,
+                    TransformedData = sourceData,
+                    Summary = new PreviewSummary
+                    {
+                        TotalMappings = 0,
+                        SourceFieldCount = sourceData.Count,
+                        TransformedFieldCount = sourceData.Count
+                    }
+                });
+            }
+            
+            // Filter active mappings if requested
+            var filteredMappings = request.ActiveOnly 
+                ? mappings.Where(m => m.IsActive).ToList() 
+                : mappings;
+            
+            // 5. Convert to FieldMapping entities
+            var fieldMappings = filteredMappings.Select(m => new FieldMapping
+            {
+                Id = m.Id,
+                EntityType = m.EntityType,
+                TargetSchemaSubject = m.TargetSchemaSubject,
+                SourceFieldName = m.SourceFieldName,
+                TargetFieldName = m.TargetFieldName,
+                MappingType = m.MappingType,
+                TransformationRuleId = m.TransformationRuleId,
+                IsActive = m.IsActive,
+                CustomExpression = m.CustomExpression,
+                Priority = m.Priority
+            }).ToList();
+            
+            // 6. Apply mappings with context
+            var transformedData = await _fieldMappingService.ApplyMappingsWithContextAsync(
+                sourceData,
+                fieldMappings,
+                evalContext);
+            
+            // 7. Build detailed mapping results
+            var mappingDetails = new List<FieldMappingDetail>();
+            var directCount = 0;
+            var calculatedCount = 0;
+            
+            foreach (var mapping in fieldMappings.OrderBy(m => m.Priority))
+            {
+                var detail = new FieldMappingDetail
+                {
+                    MappingId = mapping.Id,
+                    TargetField = mapping.TargetFieldName,
+                    MappingType = mapping.MappingType ?? "unknown",
+                    SourceField = mapping.SourceFieldName,
+                    Expression = mapping.CustomExpression
+                };
+                
+                if (transformedData.TryGetValue(mapping.TargetFieldName, out var value))
+                {
+                    detail.CalculatedValue = value?.ToString();
+                    
+                    if (mapping.MappingType?.ToLower() == "direct")
+                    {
+                        directCount++;
+                        detail.EvaluationNotes = $"Direct copy from source field '{mapping.SourceFieldName ?? "unknown"}'";
+                    }
+                    else if (mapping.MappingType?.ToLower() == "calculated" || mapping.MappingType?.ToLower() == "computed")
+                    {
+                        calculatedCount++;
+                        detail.EvaluationNotes = $"Evaluated with context. User has roles: {string.Join(", ", roleNames)}";
+                    }
+                }
+                else
+                {
+                    detail.EvaluationNotes = "Field not present in output (mapping may have failed or returned null)";
+                }
+                
+                mappingDetails.Add(detail);
+            }
+            
+            // 8. Identify new fields added
+            var newFields = transformedData.Keys
+                .Where(k => !sourceData.ContainsKey(k))
+                .ToList();
+            
+            // 9. Build result
+            var result = new PreviewFieldMappingResult
+            {
+                User = new UserPreviewInfo
+                {
+                    Id = user.Id,
+                    FullName = user.FullName,
+                    Email = user.Email ?? "",
+                    Department = user.Department ?? "",
+                    JobTitle = user.JobTitle ?? "",
+                    IsActive = user.IsActive,
+                    Roles = roleNames
+                },
+                Context = new EvaluationContextPreview
+                {
+                    PrincipalId = user.Id,
+                    PrincipalType = "User",
+                    RoleNames = roleNames,
+                    Attributes = evalContext.Principal.Attributes
+                },
+                SourceData = sourceData,
+                TransformedData = transformedData,
+                MappingDetails = mappingDetails,
+                Summary = new PreviewSummary
+                {
+                    TotalMappings = fieldMappings.Count,
+                    DirectMappings = directCount,
+                    CalculatedMappings = calculatedCount,
+                    SourceFieldCount = sourceData.Count,
+                    TransformedFieldCount = transformedData.Count,
+                    NewFieldsAdded = newFields
+                }
+            };
+            
+            _logger.LogInformation(
+                "Preview complete: {TotalMappings} mappings, {NewFields} new fields added",
+                fieldMappings.Count, newFields.Count);
+            
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error previewing field mappings for user {UserId}", request.UserId);
+            return StatusCode(500, new { error = "Failed to preview field mappings", message = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Validates field mappings against target schema and returns missing fields
+    /// </summary>
+    [HttpPost("validate-and-save")]
+    public async Task<IActionResult> ValidateAndSaveMapping(
+        [FromBody] ValidateAndSaveMappingRequest request)
+    {
+        try
+        {
+            // 1. Validate target schema exists
+            var validator = HttpContext.RequestServices.GetRequiredService<ISchemaFieldValidator>();
+            var validationResult = await validator.ValidateFieldMappingsAsync(
+                request.TargetSchemaSubject,
+                new List<FieldMapping> { request.Mapping });
+            
+            // 2. If there are missing fields, return confirmation prompt
+            if (!validationResult.IsValid && validationResult.MissingFields.Any())
+            {
+                return Ok(new
+                {
+                    requiresConfirmation = true,
+                    missingFields = validationResult.MissingFields,
+                    mapping = request.Mapping
+                });
+            }
+            
+            // 3. If user confirmed, create the fields first
+            if (request.ConfirmSchemaChanges && validationResult.MissingFields.Any())
+            {
+                var fieldManager = HttpContext.RequestServices.GetRequiredService<ISchemaFieldManager>();
+                var newFieldRequests = validationResult.MissingFields.Select(mf => new NewFieldRequest
+                {
+                    Name = mf.FieldName,
+                    Type = request.FieldTypes?.GetValueOrDefault(mf.FieldName) ?? mf.SuggestedType,
+                    IsRequired = request.RequiredFields?.Contains(mf.FieldName) ?? false,
+                    DefaultValue = request.DefaultValues?.GetValueOrDefault(mf.FieldName),
+                    Description = $"Auto-created from field mapping {request.Mapping.Id}"
+                }).ToList();
+                
+                var schemaResult = await fieldManager.AddFieldsToSchemaAsync(
+                    request.TargetSchemaSubject,
+                    newFieldRequests,
+                    User.Identity?.Name ?? "system");
+                
+                if (!schemaResult.Success)
+                {
+                    return BadRequest(new
+                    {
+                        error = "Failed to add fields to schema",
+                        details = schemaResult.ErrorMessage
+                    });
+                }
+            }
+            
+            // 4. Save the field mapping
+            _context.FieldMappings.Add(request.Mapping);
+            await _context.SaveChangesAsync();
+            
+            return Ok(new
+            {
+                success = true,
+                mapping = request.Mapping,
+                schemaModified = validationResult.MissingFields.Any()
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error validating and saving field mapping");
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>
+    /// Validates multiple field mappings against target schema
+    /// </summary>
+    [HttpPost("batch-validate")]
+    public async Task<IActionResult> BatchValidateMappings(
+        [FromBody] BatchValidateMappingsRequest request)
+    {
+        try
+        {
+            var validator = HttpContext.RequestServices.GetRequiredService<ISchemaFieldValidator>();
+            var validationResult = await validator.ValidateFieldMappingsAsync(
+                request.TargetSchemaSubject,
+                request.Mappings);
+            
+            return Ok(validationResult);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error batch validating field mappings");
+            return StatusCode(500, new { error = ex.Message });
+        }
+    }
+    /// <summary>
+    /// Batch create multiple fields in a target schema (for committing pending mappings)
+    /// </summary>
+    [HttpPost("batch-create-fields")]
+    public async Task<IActionResult> BatchCreateFields([FromBody] BatchCreateFieldsRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(request.TargetSchemaSubject))
+            {
+                return BadRequest(new { error = "Target schema subject is required" });
+            }
+
+            if (request.Fields == null || !request.Fields.Any())
+            {
+                return BadRequest(new { error = "At least one field is required" });
+            }
+
+            var fieldManager = HttpContext.RequestServices.GetRequiredService<ISchemaFieldManager>();
+            
+            var newFieldRequests = request.Fields.Select(f => new NewFieldRequest
+            {
+                Name = f.FieldName,
+                Type = f.FieldType ?? "string",
+                IsRequired = f.IsRequired,
+                DefaultValue = f.DefaultValue,
+                Description = f.Description ?? $"Created from mapping (by {request.ModifiedBy})"
+            }).ToList();
+            
+            var result = await fieldManager.AddFieldsToSchemaAsync(
+                request.TargetSchemaSubject,
+                newFieldRequests,
+                request.ModifiedBy ?? User.Identity?.Name ?? "system");
+            
+            if (!result.Success)
+            {
+                return BadRequest(new { 
+                    error = "Failed to create fields in schema", 
+                    message = result.ErrorMessage
+                });
+            }
+
+            // Mark all pending mappings for this schema as committed
+            var pendingMappings = await _context.FieldMappings
+                .Where(fm => fm.TargetSchemaSubject == request.TargetSchemaSubject && !fm.IsCommitted)
+                .ToListAsync();
+
+            var committedBy = request.ModifiedBy ?? User.Identity?.Name ?? "system";
+            var committedAt = DateTime.UtcNow;
+
+            foreach (var mapping in pendingMappings)
+            {
+                mapping.IsCommitted = true;
+                mapping.CommittedAt = committedAt;
+                mapping.CommittedBy = committedBy;
+            }
+
+            await _context.SaveChangesAsync();
+
+            _logger.LogInformation(
+                "Batch created {FieldCount} fields and committed {MappingCount} mappings in schema {SchemaSubject} by {User}",
+                request.Fields.Count,
+                pendingMappings.Count,
+                request.TargetSchemaSubject,
+                request.ModifiedBy);
+
+            return Ok(new
+            {
+                success = true,
+                message = "Fields created successfully",
+                addedFields = result.AddedFields,
+                previousVersion = result.PreviousVersion,
+                newVersion = result.NewVersion,
+                fieldsCreated = request.Fields.Count,
+                mappingsCommitted = pendingMappings.Count
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error batch creating fields in schema {SchemaSubject}", request.TargetSchemaSubject);
+            return StatusCode(500, new { error = "Failed to create fields", message = ex.Message });
+        }
+    }
+}
+
+public class ValidateAndSaveMappingRequest
+{
+    public string TargetSchemaSubject { get; set; } = string.Empty;
+    public FieldMapping Mapping { get; set; } = new();
+    public bool ConfirmSchemaChanges { get; set; } = false;
+    public Dictionary<string, string>? FieldTypes { get; set; }
+    public HashSet<string>? RequiredFields { get; set; }
+    public Dictionary<string, object>? DefaultValues { get; set; }
+}
+
+public class BatchValidateMappingsRequest
+{
+    public string TargetSchemaSubject { get; set; } = string.Empty;
+    public List<FieldMapping> Mappings { get; set; } = new();
+}
+
+public class BatchCreateFieldsRequest
+{
+    public string TargetSchemaSubject { get; set; } = string.Empty;
+    public List<BatchFieldRequest> Fields { get; set; } = new();
+    public string? ModifiedBy { get; set; }
+}
+
+public class BatchFieldRequest
+{
+    public string FieldName { get; set; } = string.Empty;
+    public string? FieldType { get; set; }
+    public bool IsRequired { get; set; }
+    public object? DefaultValue { get; set; }
+    public string? Description { get; set; }
 }

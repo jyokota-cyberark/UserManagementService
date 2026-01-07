@@ -21,11 +21,11 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.0.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="9.0.6" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.15.0" />
-    <PackageReference Include="StackExchange.Redis" Version="2.7.27" />
+    <PackageReference Include="StackExchange.Redis" Version="2.8.12" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../InventorySystem/EntityContracts/EntityContracts.csproj" />
+    <ProjectReference Include="../ApplicationService/EntityContracts/EntityContracts.csproj" />
     <ProjectReference Include="../InventorySystem/AuthenticationCommon/AuthenticationCommon.csproj" />
     <ProjectReference Include="../TransformationService/src/TransformationEngine.Integration/TransformationEngine.Integration.csproj" />
   </ItemGroup>

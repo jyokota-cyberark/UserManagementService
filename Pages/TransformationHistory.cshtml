@@ -1,0 +1,239 @@
+@page
+@model UserManagementService.Pages.TransformationHistoryModel
+@{
+    ViewData["Title"] = "Transformation History";
+}
+
+<div class="container-fluid mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h1><i class="bi bi-clock-history text-primary"></i> Transformation History</h1>
+            <p class="text-muted">Field mapping and transformation execution log</p>
+        </div>
+        <div>
+            <button class="btn btn-outline-secondary" onclick="location.reload()">
+                <i class="bi bi-arrow-clockwise"></i> Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-md-2">
+            <div class="card bg-primary text-white shadow-sm">
+                <div class="card-body text-center">
+                    <h3 class="mb-0">@Model.Statistics.GetValueOrDefault("Total", 0)</h3>
+                    <small>Total</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card bg-success text-white shadow-sm">
+                <div class="card-body text-center">
+                    <h3 class="mb-0">@Model.Statistics.GetValueOrDefault("Success", 0)</h3>
+                    <small>Success</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card bg-danger text-white shadow-sm">
+                <div class="card-body text-center">
+                    <h3 class="mb-0">@Model.Statistics.GetValueOrDefault("Failed", 0)</h3>
+                    <small>Failed</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card bg-info text-white shadow-sm">
+                <div class="card-body text-center">
+                    <h3 class="mb-0">@Model.Statistics.GetValueOrDefault("FieldMapping", 0)</h3>
+                    <small>Field Mapping</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card bg-warning text-white shadow-sm">
+                <div class="card-body text-center">
+                    <h3 class="mb-0">@Model.Statistics.GetValueOrDefault("Sidecar", 0)</h3>
+                    <small>Sidecar</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-2">
+            <div class="card bg-secondary text-white shadow-sm">
+                <div class="card-body text-center">
+                    <h3 class="mb-0">@Model.Statistics.GetValueOrDefault("User", 0)</h3>
+                    <small>Users</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!Model.RecentHistory.Any())
+    {
+        <div class="alert alert-info">
+            <i class="bi bi-info-circle"></i> No transformation history found. Transformations will appear here when field mappings or rules are applied.
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0"><i class="bi bi-list-ul"></i> Recent Transformations</h5>
+                    <div class="d-flex gap-2">
+                        <input type="text" id="searchFilter" class="form-control form-control-sm" placeholder="Search..." style="width: 200px;">
+                        <select id="modeFilter" class="form-select form-select-sm" style="width: auto;">
+                            <option value="">All Modes</option>
+                            <option value="FieldMapping">Field Mapping</option>
+                            <option value="Sidecar">Sidecar</option>
+                            <option value="Queue">Queue</option>
+                        </select>
+                        <select id="statusFilter" class="form-select form-select-sm" style="width: auto;">
+                            <option value="">All Status</option>
+                            <option value="success">Success</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-striped table-hover mb-0" id="historyTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 80px;">ID</th>
+                                <th style="width: 180px;">Timestamp</th>
+                                <th style="width: 100px;">Entity Type</th>
+                                <th style="width: 100px;">Entity ID</th>
+                                <th style="width: 120px;">Mode</th>
+                                <th style="width: 100px;">Duration</th>
+                                <th style="width: 80px;">Status</th>
+                                <th>Rules Applied</th>
+                                <th>Error</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var record in Model.RecentHistory)
+                            {
+                                <tr data-mode="@record.Mode" data-status="@(record.Success ? "success" : "failed")">
+                                    <td><span class="badge bg-secondary">#@record.Id</span></td>
+                                    <td>
+                                        <small>@record.CreatedAt.ToString("MMM dd, yyyy")</small><br/>
+                                        <small class="text-muted">@record.CreatedAt.ToString("HH:mm:ss")</small>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-info">@record.EntityType</span>
+                                    </td>
+                                    <td>
+                                        @if (record.EntityType == "User" && record.EntityId > 0)
+                                        {
+                                            <a href="/Users/Details/@record.EntityId" class="text-decoration-none">
+                                                <i class="bi bi-person"></i> @record.EntityId
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span>@record.EntityId</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (record.Mode == "FieldMapping")
+                                        {
+                                            <span class="badge bg-primary"><i class="bi bi-diagram-3"></i> Field Mapping</span>
+                                        }
+                                        else if (record.Mode == "Sidecar")
+                                        {
+                                            <span class="badge bg-warning text-dark"><i class="bi bi-gear"></i> Sidecar</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">@record.Mode</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="badge @(record.TransformationDuration < 10 ? "bg-success" : record.TransformationDuration < 100 ? "bg-warning text-dark" : "bg-danger")">
+                                            @record.TransformationDuration ms
+                                        </span>
+                                    </td>
+                                    <td>
+                                        @if (record.Success)
+                                        {
+                                            <span class="badge bg-success"><i class="bi bi-check-circle"></i> Success</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger"><i class="bi bi-x-circle"></i> Failed</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(record.RulesApplied))
+                                        {
+                                            <button class="btn btn-sm btn-outline-primary" type="button" 
+                                                    data-bs-toggle="collapse" 
+                                                    data-bs-target="#rules-@record.Id">
+                                                <i class="bi bi-code-square"></i> View Rules
+                                            </button>
+                                            <div class="collapse mt-2" id="rules-@record.Id">
+                                                <pre class="bg-light p-2 rounded" style="font-size: 0.85rem; max-height: 300px; overflow-y: auto;">@record.RulesApplied</pre>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (!string.IsNullOrEmpty(record.ErrorMessage))
+                                        {
+                                            <span class="badge bg-danger" title="@record.ErrorMessage">
+                                                <i class="bi bi-exclamation-triangle"></i> Error
+                                            </span>
+                                            <small class="d-block text-danger mt-1">@record.ErrorMessage</small>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">-</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer text-muted">
+                <small><i class="bi bi-info-circle"></i> Showing most recent 100 transformations out of @Model.TotalCount total</small>
+            </div>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        // Client-side filtering
+        document.getElementById('searchFilter').addEventListener('input', filterTable);
+        document.getElementById('modeFilter').addEventListener('change', filterTable);
+        document.getElementById('statusFilter').addEventListener('change', filterTable);
+
+        function filterTable() {
+            const searchTerm = document.getElementById('searchFilter').value.toLowerCase();
+            const modeFilter = document.getElementById('modeFilter').value;
+            const statusFilter = document.getElementById('statusFilter').value;
+            
+            const rows = document.querySelectorAll('#historyTable tbody tr');
+            
+            rows.forEach(row => {
+                const mode = row.dataset.mode;
+                const status = row.dataset.status;
+                const text = row.textContent.toLowerCase();
+                
+                const matchesSearch = text.includes(searchTerm);
+                const matchesMode = !modeFilter || mode === modeFilter;
+                const matchesStatus = !statusFilter || status === statusFilter;
+                
+                row.style.display = (matchesSearch && matchesMode && matchesStatus) ? '' : 'none';
+            });
+        }
+    </script>
+}
