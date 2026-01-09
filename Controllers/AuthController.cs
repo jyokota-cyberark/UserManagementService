@@ -506,10 +506,8 @@ public class AuthController : ControllerBase
                 return Unauthorized(new { error = "Invalid token claims" });
             }
 
-            // Get user info
+            // Get user info with roles - use explicit join to ensure roles are loaded
             var user = await _context.Users
-                .Include(u => u.UserRoles)
-                    .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.Id == userId);
 
             if (user == null)
@@ -517,13 +515,20 @@ public class AuthController : ControllerBase
                 return Unauthorized(new { error = "User not found" });
             }
 
+            // Get user roles explicitly
+            var roles = await _context.UserRoles
+                .Where(ur => ur.UserId == userId)
+                .Include(ur => ur.Role)
+                .Select(ur => ur.Role.RoleName)
+                .ToListAsync();
+
             // Return user info
             var userInfo = new
             {
                 id = user.Id,
                 email = user.Email,
                 fullName = user.FullName,
-                roles = user.UserRoles.Select(ur => ur.Role.RoleName).ToList()
+                roles = roles
             };
 
             return Ok(userInfo);

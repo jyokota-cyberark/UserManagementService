@@ -135,14 +135,21 @@ public class SchemaRegistryService : ISchemaRegistryService
         try
         {
             var schemaType = SchemaType.Avro;
+            _logger.LogDebug("Registering schema for subject {Subject}. Schema: {Schema}", subject, schemaJson);
             var schemaId = await _client.RegisterSchemaAsync(subject, new Schema(schemaJson, schemaType));
             _logger.LogInformation("Registered schema for subject {Subject} with ID {SchemaId}", subject, schemaId);
             return schemaId;
         }
+        catch (SchemaRegistryException ex)
+        {
+            _logger.LogError(ex, "Schema Registry error (code {ErrorCode}) registering schema for subject {Subject}: {Message}", 
+                ex.ErrorCode, subject, ex.Message);
+            throw new InvalidOperationException($"Schema Registry error ({ex.ErrorCode}): {ex.Message}", ex);
+        }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error registering schema for subject {Subject}", subject);
-            throw;
+            _logger.LogError(ex, "Unexpected error registering schema for subject {Subject}: {Message}", subject, ex.Message);
+            throw new InvalidOperationException($"Failed to register schema: {ex.Message}", ex);
         }
     }
 

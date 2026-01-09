@@ -68,7 +68,14 @@ public class UserChangeEvent : IEntityChangeEvent
     /// </summary>
     public static UserChangeEvent FromUser(User user, string operation)
     {
-        var entityData = JsonSerializer.Serialize(user);
+        // Serialize with options to handle circular references
+        var serializerOptions = new JsonSerializerOptions
+        {
+            ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles,
+            WriteIndented = false
+        };
+        
+        var entityData = JsonSerializer.Serialize(user, serializerOptions);
 
         return new UserChangeEvent
         {

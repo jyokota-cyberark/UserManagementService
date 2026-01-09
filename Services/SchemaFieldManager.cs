@@ -59,7 +59,9 @@ public class SchemaFieldManager : ISchemaFieldManager
                 return result;
             }
             
-            var schema = JsonSerializer.Deserialize<AvroSchemaDefinition>(currentSchemaMetadata.Schema.SchemaString);
+            var schema = JsonSerializer.Deserialize<AvroSchemaDefinition>(
+                currentSchemaMetadata.Schema.SchemaString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (schema?.Fields == null)
             {
                 result.ErrorMessage = "Invalid schema format";
@@ -105,6 +107,9 @@ public class SchemaFieldManager : ISchemaFieldManager
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase
             });
             
+            _logger.LogDebug("Registering updated schema for {Subject}. Schema: {Schema}", 
+                targetSchemaSubject, newSchemaJson);
+            
             var newVersion = await _schemaRegistry.RegisterSchemaAsync(
                 targetSchemaSubject, 
                 newSchemaJson);
@@ -128,7 +133,11 @@ public class SchemaFieldManager : ISchemaFieldManager
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error adding fields to schema {Schema}", targetSchemaSubject);
-            result.ErrorMessage = ex.Message;
+            result.ErrorMessage = $"{ex.Message}{(ex.InnerException != null ? $" | Inner: {ex.InnerException.Message}" : "")}";
+            
+            // Log the full exception details for debugging
+            _logger.LogError("Full exception details: {ExceptionType}: {Message}\nStack: {StackTrace}", 
+                ex.GetType().Name, ex.Message, ex.StackTrace);
         }
         
         return result;
@@ -157,7 +166,9 @@ public class SchemaFieldManager : ISchemaFieldManager
                 return result;
             }
             
-            var schema = JsonSerializer.Deserialize<AvroSchemaDefinition>(currentSchemaMetadata.Schema.SchemaString);
+            var schema = JsonSerializer.Deserialize<AvroSchemaDefinition>(
+                currentSchemaMetadata.Schema.SchemaString,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             
             if (schema?.Fields == null)
             {

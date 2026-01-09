@@ -308,8 +308,8 @@ public class RolesController : ControllerBase
 
             _logger.LogInformation("Role {RoleName} created", role.RoleName);
 
-            // Publish role change event to Kafka
-            await _kafkaProducer.PublishRoleChangeEventAsync(RoleChangeEvent.FromRole(role, "Created"));
+            // Note: Role change events should be published via outbox pattern if needed
+            // Direct Kafka publishing has been removed in favor of outbox pattern
 
             return CreatedAtAction(nameof(GetRole), new { id = role.Id }, new
             {
@@ -377,8 +377,7 @@ public class RolesController : ControllerBase
 
             _logger.LogInformation("Role {RoleName} updated", role.RoleName);
 
-            // Publish role change event to Kafka
-            await _kafkaProducer.PublishRoleChangeEventAsync(RoleChangeEvent.FromRole(role, "Updated"));
+            // Note: Role change events should be published via outbox pattern if needed
 
             return Ok(new
             {
@@ -445,8 +444,7 @@ public class RolesController : ControllerBase
 
             _logger.LogInformation("Role {RoleName} deleted", role.RoleName);
 
-            // Publish role change event to Kafka
-            await _kafkaProducer.PublishRoleChangeEventAsync(RoleChangeEvent.FromRole(role, "Deleted"));
+            // Note: Role change events should be published via outbox pattern if needed
 
             return Ok(new { message = $"Role '{role.RoleName}' deleted successfully" });
         }
@@ -518,16 +516,7 @@ public class RolesController : ControllerBase
 
             _logger.LogInformation("User {UserId} assigned to role {RoleName}", userId, role.RoleName);
             
-            // Fallback: Immediate publish attempt
-            try
-            {
-                await _kafkaProducer.PublishRoleMemberChangeEventAsync(memberEvent);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Immediate Kafka publish failed, will retry via outbox");
-            }
-            
+
             // Trigger recalculation for this user's permissions
             await TriggerUserPermissionRecalculation(userId);
 
@@ -605,16 +594,6 @@ public class RolesController : ControllerBase
             await _context.SaveChangesAsync();
 
             _logger.LogInformation("User {UserId} removed from role {RoleId}", userId, roleId);
-            
-            // Fallback: Immediate publish attempt
-            try
-            {
-                await _kafkaProducer.PublishRoleMemberChangeEventAsync(memberEvent);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(ex, "Immediate Kafka publish failed, will retry via outbox");
-            }
             
             // Trigger recalculation for this user's permissions
             await TriggerUserPermissionRecalculation(userId);

@@ -88,25 +88,23 @@ public class OutboxPublisherService : BackgroundService
 
     private async Task PublishMessageAsync(IConfigurableKafkaProducerService producer, OutboxMessage message)
     {
-        switch (message.EventType)
+        // All events are now published as DynamicEntityEvent
+        if (message.EventType == "DynamicEntityEvent")
         {
-            case "UserChange":
-                var userEvent = System.Text.Json.JsonSerializer.Deserialize<UserChangeEvent>(message.Payload);
-                await producer.PublishUserChangeEventAsync(userEvent!);
-                break;
-                
-            case "RoleChange":
-                var roleEvent = System.Text.Json.JsonSerializer.Deserialize<RoleChangeEvent>(message.Payload);
-                await producer.PublishRoleChangeEventAsync(roleEvent!);
-                break;
-                
-            case "RoleMemberChange":
-                var memberEvent = System.Text.Json.JsonSerializer.Deserialize<RoleMemberChangeEvent>(message.Payload);
-                await producer.PublishRoleMemberChangeEventAsync(memberEvent!);
-                break;
-                
-            default:
-                throw new InvalidOperationException($"Unknown event type: {message.EventType}");
+            var dynamicEvent = System.Text.Json.JsonSerializer.Deserialize<DynamicEntityEvent>(message.Payload);
+            if (dynamicEvent == null)
+            {
+                throw new InvalidOperationException($"Failed to deserialize DynamicEntityEvent from outbox message {message.Id}");
+            }
+            await producer.PublishDynamicEventAsync(dynamicEvent);
+        }
+        else
+        {
+            // Legacy event types - log warning
+            _logger.LogWarning(
+                "Skipping outbox message {MessageId} with legacy event type {EventType}. Only DynamicEntityEvent is supported.",
+                message.Id, message.EventType);
+            throw new InvalidOperationException($"Unsupported event type: {message.EventType}. Only DynamicEntityEvent is supported.");
         }
     }
 }

@@ -16,6 +16,7 @@ public interface ISyncHistoryService
         string? errorMessage = null);
     
     Task<List<SyncHistory>> GetRecentHistoryAsync(int count = 30);
+    Task<int> ClearAllAsync();
 }
 
 public class SyncHistoryService : ISyncHistoryService
@@ -75,6 +76,24 @@ public class SyncHistoryService : ISyncHistoryService
         {
             _logger.LogError(ex, "Failed to retrieve sync history");
             return new List<SyncHistory>();
+        }
+    }
+
+    public async Task<int> ClearAllAsync()
+    {
+        try
+        {
+            var count = await _context.SyncHistory.CountAsync();
+            _context.SyncHistory.RemoveRange(_context.SyncHistory);
+            await _context.SaveChangesAsync();
+            
+            _logger.LogInformation("Cleared {Count} sync history entries", count);
+            return count;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to clear sync history");
+            throw;
         }
     }
 }

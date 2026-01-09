@@ -27,6 +27,7 @@ public class UserSyncService : IUserSyncService
     private readonly IDynamicEventBuilder _eventBuilder;
     private readonly ApplicationDbContext _context;
     private readonly IPolicyEvaluationService? _policyEvaluationService;
+    private readonly IServiceProvider _serviceProvider;
 
     public UserSyncService(
         IConfigurableKafkaProducerService kafkaProducer,
@@ -40,6 +41,7 @@ public class UserSyncService : IUserSyncService
         IFieldMappingService fieldMappingService,
         IDynamicEventBuilder eventBuilder,
         ApplicationDbContext context,
+        IServiceProvider serviceProvider,
         IPolicyEvaluationService? policyEvaluationService = null)
     {
         _kafkaProducer = kafkaProducer;
@@ -53,6 +55,7 @@ public class UserSyncService : IUserSyncService
         _fieldMappingService = fieldMappingService;
         _eventBuilder = eventBuilder;
         _context = context;
+        _serviceProvider = serviceProvider;
         _policyEvaluationService = policyEvaluationService;
     }
 
@@ -114,60 +117,43 @@ public class UserSyncService : IUserSyncService
     {
         try
         {
-            // Check if dynamic events are enabled
-            var enableDynamicEvents = _configuration.GetValue<bool>("FeatureFlags:EnableDynamicEvents", false);
-
-            if (enableDynamicEvents && !string.IsNullOrEmpty(userEvent.TransformedData))
-            {
-                // Publish as dynamic event with field mappings and policies
-                await PublishAsDynamicEventAsync(userEvent);
-            }
-            else
-            {
-                // Validate against schema registry before publishing (if enabled)
-                var validateBeforePublish = _configuration.GetValue<bool>("Transformation:SchemaRegistry:ValidateBeforePublish", false);
-
-                if (validateBeforePublish)
-                {
-                    var eventJson = JsonSerializer.Serialize(userEvent);
-                    var isValid = await _schemaRegistryService.ValidateDataAgainstSchemaAsync("User", eventJson);
-
-                    if (!isValid)
-                    {
-                        _logger.LogWarning("User event for user {UserId} failed schema validation", userEvent.UserId);
-
-                        await _syncHistoryService.LogSyncAsync(
-                            syncType: $"Kafka{userEvent.EventType}",
-                            description: "Failed schema validation",
-                            userId: userEvent.UserId,
-                            userName: $"{userEvent.FirstName} {userEvent.LastName}",
-                            status: "Failed",
-                            errorMessage: "Schema validation failed"
-                        );
-
-                        return false;
-                    }
-
-                    _logger.LogDebug("User event for user {UserId} passed schema validation", userEvent.UserId);
-                }
-
-                // Publish legacy format
-                await _kafkaProducer.PublishUserChangeEventAsync(userEvent);
-            }
+            // ALWAYS publish as DynamicEntityEvent via Outbox pattern
+            // This ensures reliable message delivery with transactional guarantees
+            _logger.LogDebug("Saving user {UserId} DynamicEntityEvent to outbox with field mappings", userEvent.UserId);
+            await SaveToOutboxAsync(userEvent);
 
             // Notify SignalR clients about the sync event
             await _syncNotificationService.NotifySyncEvent(userEvent.EventType, userEvent, "Kafka");
+
+            // Log successful sync
+            await _syncHistoryService.LogSyncAsync(
+                syncType: $"Kafka{userEvent.EventType}",
+                description: $"Published user change event to Kafka outbox",
+                userId: userEvent.UserId,
+                userName: $"{userEvent.FirstName} {userEvent.LastName}",
+                status: "Success"
+            );
 
             return true;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Kafka sync failed");
+            _logger.LogError(ex, "Failed to save DynamicEntityEvent to outbox for user {UserId}", userEvent.UserId);
+            
+            await _syncHistoryService.LogSyncAsync(
+                syncType: $"Kafka{userEvent.EventType}",
+                description: "Failed to save dynamic entity event to outbox",
+                userId: userEvent.UserId,
+                userName: $"{userEvent.FirstName} {userEvent.LastName}",
+                status: "Failed",
+                errorMessage: ex.Message
+            );
+            
             return false;
         }
     }
 
-    private async Task PublishAsDynamicEventAsync(UserChangeEvent userEvent)
+    private async Task SaveToOutboxAsync(UserChangeEvent userEvent)
     {
         try
         {
@@ -336,19 +322,22 @@ public class UserSyncService : IUserSyncService
                 "Built dynamic event for user {UserId} with correlation ID {CorrelationId}",
                 userEvent.UserId, dynamicEvent.CorrelationId);
 
-            // Publish dynamic event to Kafka
-            await _kafkaProducer.PublishDynamicEventAsync(dynamicEvent);
+            // Save dynamic event to outbox for reliable publishing
+            var outboxService = _serviceProvider.GetRequiredService<IOutboxService>();
+            
+            await outboxService.AddMessageAsync(
+                topic: "user-changes",
+                eventType: "DynamicEntityEvent",
+                eventData: dynamicEvent);
 
             _logger.LogInformation(
-                "Published user {UserId} as dynamic event (type: {EventType}, fields: {FieldCount}, correlationId: {CorrelationId})",
+                "✅ Saved user {UserId} DynamicEntityEvent to outbox (type: {EventType}, fields: {FieldCount}, correlationId: {CorrelationId})",
                 userEvent.UserId, userEvent.EventType, mappedData.Count, dynamicEvent.CorrelationId);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to publish user {UserId} as dynamic event, falling back to legacy format", userEvent.UserId);
-
-            // Fallback to legacy format
-            await _kafkaProducer.PublishUserChangeEventAsync(userEvent);
+            _logger.LogError(ex, "❌ Failed to publish user {UserId} as DynamicEntityEvent", userEvent.UserId);
+            throw; // Re-throw to be handled by caller
         }
     }
 

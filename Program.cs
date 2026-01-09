@@ -60,6 +60,10 @@ if (!string.IsNullOrEmpty(postgresPassword))
 {
     Console.WriteLine($"🔐 Substituting password placeholder");
     Console.WriteLine($"   Password found: '{postgresPassword}'");
+    
+    // Set as environment variable so all services can access it
+    Environment.SetEnvironmentVariable("POSTGRES_PASSWORD", postgresPassword);
+    
     defaultConnection = defaultConnection.Replace("${POSTGRES_PASSWORD}", postgresPassword);
     Console.WriteLine($"✅ Connection string configured");
     Console.WriteLine($"   Final connection: {defaultConnection.Replace(postgresPassword, "***")}");
@@ -100,7 +104,7 @@ Console.WriteLine("Kafka Enrichment Service configured");
 
 // Register Serialization Services (using centralized EntityContracts implementations)
 builder.Services.AddSingleton<EntityContracts.Serialization.IAvroConverter, EntityContracts.Serialization.ReflectionAvroConverter>();
-builder.Services.AddSingleton<MessageSerializerFactory>();
+builder.Services.AddScoped<MessageSerializerFactory>(); // Scoped because it depends on ISchemaRegistryAdapter (scoped)
 
 // Register Schema Registry Adapter (bridges ISchemaRegistryService to ISchemaRegistryAdapter)
 builder.Services.AddScoped<EntityContracts.Serialization.ISchemaRegistryAdapter, UserManagementService.Services.SchemaRegistry.SchemaRegistryAdapter>();
@@ -289,6 +293,7 @@ builder.Services.AddControllersWithViews()
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
+        options.JsonSerializerOptions.ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles;
     });
 builder.Services.AddRazorPages(options =>
 {
