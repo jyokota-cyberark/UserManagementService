@@ -286,6 +286,12 @@ namespace UserManagementService.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime?>("CommittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CommittedBy")
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -300,6 +306,9 @@ namespace UserManagementService.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsCommitted")
                         .HasColumnType("boolean");
 
                     b.Property<bool>("IsDefault")
@@ -788,6 +797,44 @@ namespace UserManagementService.Migrations
                     b.ToTable("RoleRoles");
                 });
 
+            modelBuilder.Entity("UserManagementService.Models.SchemaChangeLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseSerialColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AffectedFields")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ModifiedBy")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NewVersion")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PreviousVersion")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SchemaSubject")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SchemaChangeLogs");
+                });
+
             modelBuilder.Entity("UserManagementService.Models.SeedDataset", b =>
                 {
                     b.Property<Guid>("Id")
@@ -917,6 +964,9 @@ namespace UserManagementService.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("EffectivePolicy")
+                        .HasColumnType("text");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -964,6 +1014,13 @@ namespace UserManagementService.Migrations
                     b.Property<string>("PhoneNumber")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("PolicyCalculatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PolicyCorrelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("RawData")
                         .HasColumnType("text");

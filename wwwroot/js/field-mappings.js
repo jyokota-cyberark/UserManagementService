@@ -44,7 +44,9 @@ const FieldMappings = (() => {
             currentPair = null;
         });
         document.getElementById('addMappingBtn')?.addEventListener('click', showAddMappingModal);
+        document.getElementById('autoMapBtn')?.addEventListener('click', autoMapCurrentPair);
         document.getElementById('saveMappingBtn')?.addEventListener('click', saveMapping);
+        document.getElementById('saveAllMappingsBtn')?.addEventListener('click', commitAllPendingMappings);
         document.getElementById('generateAndMapBtn')?.addEventListener('click', generateAndMapSchema);
 
         // Mapping type radio change handler
@@ -181,6 +183,22 @@ const FieldMappings = (() => {
             const mappingsResp = await fetch(`${API_BASE}/${entityType}/mappings/${encodeURIComponent(targetSchemaSubject)}`);
             currentMappings = mappingsResp.ok ? await mappingsResp.json() : [];
 
+            // Add any pending target fields that don't exist in the schema yet
+            const existingFieldNames = targetSchema.map(f => f.fieldName);
+            currentMappings.forEach(mapping => {
+                if (!existingFieldNames.includes(mapping.targetFieldName)) {
+                    targetSchema.push({
+                        fieldName: mapping.targetFieldName,
+                        displayName: mapping.targetFieldName,
+                        fieldType: 'string',
+                        isRequired: false,
+                        description: 'Pending field (will be created on commit)',
+                        isPendingSync: true
+                    });
+                    existingFieldNames.push(mapping.targetFieldName);
+                }
+            });
+
             // Render visualizer
             renderMappingVisualizer();
 
@@ -239,8 +257,10 @@ const FieldMappings = (() => {
         sourceList.innerHTML = sourceSchema.map(field => {
             const mapping = currentMappings.find(m => m.sourceFieldName === field.fieldName);
             const isMapped = !!mapping;
+            // Check if mapping exists but not committed to Kafka yet (use database field)
+            const isPending = mapping && !mapping.isCommitted;
             return `
-                <div class="field-item ${isMapped ? 'mapped' : ''}"
+                <div class="field-item ${isMapped ? 'mapped' : ''} ${isPending ? 'pending-mapping' : ''}"
                      id="source-${field.fieldName}"
                      data-field="${field.fieldName}"
                      data-mapping-id="${mapping ? mapping.id : ''}"
@@ -250,6 +270,7 @@ const FieldMappings = (() => {
                         <div class="flex-grow-1">
                             <strong>${field.displayName}</strong>
                             ${field.isRequired ? '<span class="badge bg-danger ms-1" style="font-size: 0.7rem;">Required</span>' : ''}
+                            ${isPending ? '<span class="badge bg-warning ms-1" style="font-size: 0.7rem;" title="Mapping pending - not yet committed to Kafka"><i class="bi bi-hourglass-split"></i> Pending</span>' : ''}
                             ${field.description ? `<br><small class="text-muted">${field.description}</small>` : ''}
                         </div>
                     </div>
@@ -262,8 +283,10 @@ const FieldMappings = (() => {
         targetList.innerHTML = targetSchema.map(field => {
             const mapping = currentMappings.find(m => m.targetFieldName === field.fieldName);
             const isMapped = !!mapping;
+            const isPending = mapping && !mapping.isCommitted;
+            
             return `
-                <div class="field-item ${isMapped ? 'mapped' : ''}"
+                <div class="field-item ${isMapped ? 'mapped' : ''} ${isPending ? 'pending-field' : ''}"
                      id="target-${field.fieldName}"
                      data-field="${field.fieldName}"
                      data-mapping-id="${mapping ? mapping.id : ''}"
@@ -272,6 +295,7 @@ const FieldMappings = (() => {
                         <div class="flex-grow-1">
                             <strong>${field.displayName}</strong>
                             ${field.isRequired ? '<span class="badge bg-danger ms-1" style="font-size: 0.7rem;">Required</span>' : ''}
+                            ${isPending ? '<span class="badge bg-warning ms-1" style="font-size: 0.7rem;" title="Pending - not yet committed to Kafka"><i class="bi bi-hourglass-split"></i> Pending</span>' : ''}
                             ${field.description ? `<br><small class="text-muted">${field.description}</small>` : ''}
                         </div>
                         <span class="badge bg-secondary ms-2">${field.fieldType.substring(0, 3).toUpperCase()}</span>
@@ -339,11 +363,16 @@ const FieldMappings = (() => {
             // Create path element
             const pathEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
             pathEl.setAttribute('d', path);
-            pathEl.setAttribute('class', `connection-line ${mapping.mappingType}`);
+            
+            // Check if this is a pending/uncommitted mapping (use database field)
+            const isPending = !mapping.isCommitted;
+            const classes = `connection-line ${mapping.mappingType} ${isPending ? 'pending' : ''}`;
+            pathEl.setAttribute('class', classes);
             pathEl.setAttribute('data-mapping-id', mapping.id);
 
             // Add tooltip on hover
-            pathEl.innerHTML = `<title>${mapping.sourceFieldName} → ${mapping.targetFieldName} (${mapping.mappingType})</title>`;
+            const statusText = isPending ? ' [PENDING - Not yet committed to Kafka]' : '';
+            pathEl.innerHTML = `<title>${mapping.sourceFieldName} → ${mapping.targetFieldName} (${mapping.mappingType})${statusText}</title>`;
 
             // Add click handler to edit mapping
             pathEl.style.pointerEvents = 'all';
@@ -612,8 +641,8 @@ const FieldMappings = (() => {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
-                        sourceSchema: sourceSchema.map(f => ({ name: f.fieldName, type: f.fieldType })),
-                        targetSchema: targetSchema.map(f => ({ name: f.fieldName, type: f.fieldType }))
+                        SourceSchema: sourceSchema.map(f => ({ Name: f.fieldName, Type: f.fieldType })),
+                        TargetSchema: targetSchema.map(f => ({ Name: f.fieldName, Type: f.fieldType }))
                     })
                 }
             );
@@ -638,14 +667,17 @@ const FieldMappings = (() => {
     function showAddMappingModal() {
         if (!currentPair) return;
 
-        // Populate field selects
+        // Populate source field select
         document.getElementById('sourceFieldSelect').innerHTML =
             '<option value="">-- None (for calculated) --</option>' +
             sourceSchema.map(f => `<option value="${f.fieldName}">${f.displayName}</option>`).join('');
 
-        document.getElementById('targetFieldSelect').innerHTML =
-            '<option value="">-- Select Target Field --</option>' +
-            targetSchema.map(f => `<option value="${f.fieldName}">${f.displayName}</option>`).join('');
+        // Populate target field suggestions datalist
+        const datalist = document.getElementById('targetFieldSuggestions');
+        datalist.innerHTML = targetSchema.map(f => `<option value="${f.fieldName}">`).join('');
+        
+        // Clear target field input
+        document.getElementById('targetFieldInput').value = '';
 
         // Reset form
         document.getElementById('mappingTypeDirect').checked = true;
@@ -653,7 +685,10 @@ const FieldMappings = (() => {
         document.getElementById('saveMappingBtn').removeAttribute('data-mapping-id');
         document.getElementById('mappingModalLabel').textContent = 'Add Field Mapping';
 
-        // Hide delete button
+        // Show save button and hide delete button
+        const saveBtn = document.getElementById('saveMappingBtn');
+        if (saveBtn) saveBtn.style.display = '';
+        
         const deleteBtn = document.getElementById('deleteMappingBtn');
         if (deleteBtn) deleteBtn.style.display = 'none';
 
@@ -687,12 +722,12 @@ const FieldMappings = (() => {
         if (!currentPair) return;
 
         const sourceField = document.getElementById('sourceFieldSelect').value || null;
-        const targetField = document.getElementById('targetFieldSelect').value;
+        const targetField = document.getElementById('targetFieldInput').value.trim();
         const mappingType = document.querySelector('input[name="mappingType"]:checked')?.value || 'direct';
         const mappingId = document.getElementById('saveMappingBtn').getAttribute('data-mapping-id');
 
         if (!targetField) {
-            showAlert('Please select a target field', 'warning');
+            showAlert('Please enter a target field name', 'warning');
             return;
         }
 
@@ -727,7 +762,7 @@ const FieldMappings = (() => {
 
                 showAlert('Mapping updated successfully', 'success');
             } else {
-                // Create new mapping
+                // Create new mapping (without Kafka schema update)
                 const request = {
                     entityType: currentPair.entityType,
                     targetSchemaSubject: currentPair.targetSchemaSubject,
@@ -752,17 +787,258 @@ const FieldMappings = (() => {
                 }
 
                 const savedMapping = await response.json();
+                
+                // isCommitted will be false from the database (server sets this)
+                // No need to set client-side flags - the database state is the source of truth
+                
                 currentMappings.push(savedMapping);
 
-                showAlert('Mapping saved successfully', 'success');
+                showAlert('Mapping saved (pending Kafka commit)', 'success');
             }
 
             mappingModal.hide();
+            
+            // Reload target schema
+            const targetResp = await fetch(`${API_BASE}/schema/${currentPair.targetSchemaSubject}`);
+            if (targetResp.ok) {
+                const targetData = await targetResp.json();
+                if (Array.isArray(targetData)) {
+                    targetSchema = targetData;
+                } else if (targetData.fields) {
+                    targetSchema = targetData.fields;
+                }
+            }
+            
+            // Check if target field exists in schema
+            const targetFieldExists = targetSchema.some(f => f.fieldName === targetField);
+            if (!targetFieldExists) {
+                // Add as placeholder - will be created during commit
+                targetSchema.push({
+                    fieldName: targetField,
+                    displayName: targetField,
+                    fieldType: 'string',
+                    isRequired: false,
+                    description: 'New field (will be created on commit)',
+                    isNew: true,
+                    createdRecently: true,
+                    isPendingSync: true
+                });
+            }
+            
             renderMappingVisualizer();
-            await loadSchemaPairs(); // Refresh counts
+            await loadSchemaPairs();
         } catch (error) {
             console.error('Error saving mapping:', error);
             showAlert('Failed to save mapping: ' + error.message, 'danger');
+        }
+    }
+
+    /**
+     * Commit all pending mappings to Kafka (batch operation with confirmation)
+     */
+    async function commitAllPendingMappings() {
+        if (!currentPair) return;
+
+        try {
+            // Find all pending mappings (use database field isCommitted)
+            const pendingMappings = currentMappings.filter(m => !m.isCommitted);
+            
+            if (pendingMappings.length === 0) {
+                showAlert('No pending mappings to commit', 'info');
+                return;
+            }
+
+            // Collect all target fields that need to be created in Kafka
+            const newFields = [];
+            const existingFieldNames = targetSchema
+                .filter(f => !f.isPendingSync)
+                .map(f => f.fieldName);
+            
+            pendingMappings.forEach(mapping => {
+                if (!existingFieldNames.includes(mapping.targetFieldName)) {
+                    const existingField = newFields.find(f => f.fieldName === mapping.targetFieldName);
+                    if (!existingField) {
+                        newFields.push({
+                            fieldName: mapping.targetFieldName,
+                            mappingType: mapping.mappingType,
+                            suggestedType: 'string'
+                        });
+                    }
+                }
+            });
+
+            // Show confirmation modal
+            showCommitConfirmationModal(pendingMappings, newFields);
+
+        } catch (error) {
+            console.error('Error committing mappings:', error);
+            showAlert('Failed to commit mappings: ' + error.message, 'danger');
+        }
+    }
+
+    /**
+     * Show commit confirmation modal
+     */
+    function showCommitConfirmationModal(pendingMappings, newFields) {
+        const modalHtml = `
+            <div class="modal fade" id="commitConfirmModal" tabindex="-1">
+                <div class="modal-dialog modal-lg">
+                    <div class="modal-content">
+                        <div class="modal-header bg-warning text-dark">
+                            <h5 class="modal-title">
+                                <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                                Confirm Kafka Schema Changes
+                            </h5>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                        </div>
+                        <div class="modal-body">
+                            <div class="alert alert-warning">
+                                <strong>Warning:</strong> This will modify the Kafka schema registry. 
+                                These changes cannot be easily undone.
+                            </div>
+                            
+                            <h6 class="fw-bold">Pending Mappings: ${pendingMappings.length}</h6>
+                            <ul class="small mb-3">
+                                ${pendingMappings.map(m => `
+                                    <li>
+                                        ${m.sourceFieldName || '(calculated)'} → <strong>${m.targetFieldName}</strong> 
+                                        <span class="badge bg-secondary">${m.mappingType}</span>
+                                    </li>
+                                `).join('')}
+                            </ul>
+                            
+                            ${newFields.length > 0 ? `
+                                <h6 class="fw-bold">New Fields to Create in Kafka:</h6>
+                                <ul class="small mb-3">
+                                    ${newFields.map(f => `
+                                        <li>
+                                            <strong>${f.fieldName}</strong> 
+                                            <span class="badge bg-info">${f.suggestedType}</span>
+                                        </li>
+                                    `).join('')}
+                                </ul>
+                            ` : '<p class="text-muted small">No new fields to create (all fields already exist in schema)</p>'}
+                            
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="confirmCommitCheckbox">
+                                <label class="form-check-label" for="confirmCommitCheckbox">
+                                    I understand this will modify the Kafka schema
+                                </label>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="button" class="btn btn-warning" id="confirmCommitBtn" disabled>
+                                <i class="bi bi-check-circle"></i> Commit Changes
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Remove existing modal if any
+        const existingModal = document.getElementById('commitConfirmModal');
+        if (existingModal) {
+            existingModal.remove();
+        }
+        
+        // Add modal to body
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+        
+        // Setup checkbox handler
+        const checkbox = document.getElementById('confirmCommitCheckbox');
+        const confirmBtn = document.getElementById('confirmCommitBtn');
+        
+        checkbox.addEventListener('change', () => {
+            confirmBtn.disabled = !checkbox.checked;
+        });
+        
+        // Setup confirm button handler
+        confirmBtn.addEventListener('click', async () => {
+            await executeCommit(pendingMappings, newFields);
+        });
+        
+        // Show modal
+        const modal = new bootstrap.Modal(document.getElementById('commitConfirmModal'));
+        modal.show();
+    }
+
+    /**
+     * Execute the commit operation
+     */
+    async function executeCommit(pendingMappings, newFields) {
+        try {
+            const modal = bootstrap.Modal.getInstance(document.getElementById('commitConfirmModal'));
+            const confirmBtn = document.getElementById('confirmCommitBtn');
+            
+            confirmBtn.disabled = true;
+            confirmBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Committing...';
+            
+            // Create new fields in Kafka if needed
+            if (newFields.length > 0) {
+                const fieldRequests = newFields.map(f => ({
+                    fieldName: f.fieldName,
+                    fieldType: f.suggestedType,
+                    isRequired: false,
+                    defaultValue: null,
+                    description: `Created from ${f.mappingType} mapping`
+                }));
+                
+                const response = await fetch('/api/fieldmapping/batch-create-fields', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        targetSchemaSubject: currentPair.targetSchemaSubject,
+                        fields: fieldRequests,
+                        modifiedBy: 'current-user' // TODO: Get from auth context
+                    })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Failed to create fields in Kafka schema');
+                }
+            }
+            
+            // Wait for Kafka to sync
+            await new Promise(resolve => setTimeout(resolve, 1000));
+            
+            // Reload mappings from database to get updated isCommitted status
+            const mappingsResp = await fetch(`${API_BASE}/${currentPair.entityType}/mappings/${encodeURIComponent(currentPair.targetSchemaSubject)}`);
+            if (mappingsResp.ok) {
+                currentMappings = await mappingsResp.json();
+            }
+            
+            // Reload schemas
+            const sourceResp = await fetch(`${API_BASE}/schema/${currentPair.entityType}`);
+            const targetResp = await fetch(`/api/schemaregistry/fields/${currentPair.targetSchemaSubject}`);
+            
+            if (sourceResp.ok && targetResp.ok) {
+                sourceSchema = await sourceResp.json();
+                const targetData = await targetResp.json();
+                
+                if (Array.isArray(targetData)) {
+                    targetSchema = targetData;
+                } else if (targetData.fields) {
+                    targetSchema = targetData.fields;
+                }
+                
+                // Remove pending sync flags
+                targetSchema.forEach(field => {
+                    delete field.isPendingSync;
+                    delete field.isNew;
+                    delete field.createdRecently;
+                });
+            }
+            
+            renderMappingVisualizer();
+            
+            modal.hide();
+            showAlert(`Successfully committed ${pendingMappings.length} mapping(s) to Kafka`, 'success');
+            
+        } catch (error) {
+            console.error('Error executing commit:', error);
+            showAlert('Failed to commit changes: ' + error.message, 'danger');
         }
     }
 
@@ -772,14 +1048,17 @@ const FieldMappings = (() => {
     function showAddMappingModalWithTargetField(targetFieldName) {
         if (!currentPair) return;
 
-        // Populate field selects
+        // Populate source field select
         document.getElementById('sourceFieldSelect').innerHTML =
             '<option value="">-- None (for calculated) --</option>' +
             sourceSchema.map(f => `<option value="${f.fieldName}">${f.displayName}</option>`).join('');
 
-        document.getElementById('targetFieldSelect').innerHTML =
-            '<option value="">-- Select Target Field --</option>' +
-            targetSchema.map(f => `<option value="${f.fieldName}" ${f.fieldName === targetFieldName ? 'selected' : ''}>${f.displayName}</option>`).join('');
+        // Populate target field suggestions datalist
+        const datalist = document.getElementById('targetFieldSuggestions');
+        datalist.innerHTML = targetSchema.map(f => `<option value="${f.fieldName}">`).join('');
+        
+        // Set target field input value
+        document.getElementById('targetFieldInput').value = targetFieldName;
 
         // Reset form
         document.getElementById('mappingTypeDirect').checked = true;
@@ -787,7 +1066,10 @@ const FieldMappings = (() => {
         document.getElementById('saveMappingBtn').removeAttribute('data-mapping-id');
         document.getElementById('mappingModalLabel').textContent = 'Add Field Mapping';
 
-        // Hide delete button
+        // Show save button and hide delete button
+        const saveBtn = document.getElementById('saveMappingBtn');
+        if (saveBtn) saveBtn.style.display = '';
+        
         const deleteBtn = document.getElementById('deleteMappingBtn');
         if (deleteBtn) deleteBtn.style.display = 'none';
 
@@ -826,14 +1108,17 @@ const FieldMappings = (() => {
         const mapping = currentMappings.find(m => m.id === id);
         if (!mapping) return;
 
-        // Populate field selects
+        // Populate source field select
         document.getElementById('sourceFieldSelect').innerHTML =
             '<option value="">-- None (for calculated) --</option>' +
             sourceSchema.map(f => `<option value="${f.fieldName}" ${f.fieldName === mapping.sourceFieldName ? 'selected' : ''}>${f.displayName}</option>`).join('');
 
-        document.getElementById('targetFieldSelect').innerHTML =
-            '<option value="">-- Select Target Field --</option>' +
-            targetSchema.map(f => `<option value="${f.fieldName}" ${f.fieldName === mapping.targetFieldName ? 'selected' : ''}>${f.displayName}</option>`).join('');
+        // Populate target field suggestions datalist
+        const datalist = document.getElementById('targetFieldSuggestions');
+        datalist.innerHTML = targetSchema.map(f => `<option value="${f.fieldName}">`).join('');
+        
+        // Set target field input value
+        document.getElementById('targetFieldInput').value = mapping.targetFieldName;
 
         // Set mapping type
         if (mapping.mappingType === 'direct') {
@@ -855,18 +1140,16 @@ const FieldMappings = (() => {
         document.getElementById('saveMappingBtn').setAttribute('data-mapping-id', id);
         document.getElementById('mappingModalLabel').textContent = 'Edit Field Mapping';
 
-        // Add delete button
-        const modalFooter = document.querySelector('#mappingModal .modal-footer');
-        let deleteBtn = document.getElementById('deleteMappingBtn');
-        if (!deleteBtn) {
-            deleteBtn = document.createElement('button');
-            deleteBtn.id = 'deleteMappingBtn';
-            deleteBtn.className = 'btn btn-danger me-auto';
-            deleteBtn.innerHTML = '<i class="bi bi-trash"></i> Delete';
+        // Show save button (in case it was hidden)
+        const saveBtn = document.getElementById('saveMappingBtn');
+        if (saveBtn) saveBtn.style.display = '';
+
+        // Show and setup delete button
+        const deleteBtn = document.getElementById('deleteMappingBtn');
+        if (deleteBtn) {
+            deleteBtn.style.display = '';
             deleteBtn.onclick = () => deleteMapping(id);
-            modalFooter.prepend(deleteBtn);
         }
-        deleteBtn.style.display = '';
 
         mappingModal.show();
     }
@@ -913,10 +1196,270 @@ const FieldMappings = (() => {
         setTimeout(() => alertDiv.remove(), 5000);
     }
 
+    // Schema Field Validation and Confirmation
+    let pendingMapping = null;
+    let validationResult = null;
+
+    /**
+     * Save mapping with schema validation
+     */
+    async function saveMappingWithValidation(mapping) {
+        try {
+            showLoadingIndicator('Validating target schema...');
+            
+            const response = await fetch('/api/fieldmapping/validate-and-save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    targetSchemaSubject: mapping.targetSchemaSubject || currentPair.targetSchema,
+                    mapping: mapping,
+                    confirmSchemaChanges: false
+                })
+            });
+            
+            const result = await response.json();
+            
+            if (result.requiresConfirmation) {
+                // Show confirmation modal
+                pendingMapping = mapping;
+                validationResult = result;
+                showSchemaConfirmationModal(result);
+            } else if (result.success) {
+                showAlert('Field mapping saved successfully', 'success');
+                
+                // Reload the schema pair to pick up any changes
+                await selectSchemaPair(currentPair.id, currentPair.entityType, currentPair.targetSchemaSubject);
+            } else {
+                showAlert('Failed to save field mapping: ' + result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Error saving mapping:', error);
+            showAlert('Error saving field mapping: ' + error.message, 'danger');
+        } finally {
+            hideLoadingIndicator();
+        }
+    }
+
+    /**
+     * Show schema field confirmation modal
+     */
+    function showSchemaConfirmationModal(result) {
+        // Populate modal with missing fields
+        document.getElementById('confirmTargetSchema').textContent = 
+            pendingMapping.targetSchemaSubject || currentPair.targetSchema;
+        
+        const tableBody = document.getElementById('newFieldsTableBody');
+        tableBody.innerHTML = '';
+        
+        result.missingFields.forEach(field => {
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><strong>${field.fieldName}</strong></td>
+                <td>
+                    <select class="form-select form-select-sm field-type" 
+                            data-field="${field.fieldName}">
+                        <option value="string" ${field.suggestedType === 'string' ? 'selected' : ''}>String</option>
+                        <option value="int" ${field.suggestedType === 'int' ? 'selected' : ''}>Integer</option>
+                        <option value="long" ${field.suggestedType === 'long' ? 'selected' : ''}>Long</option>
+                        <option value="boolean" ${field.suggestedType === 'boolean' ? 'selected' : ''}>Boolean</option>
+                        <option value="double" ${field.suggestedType === 'double' ? 'selected' : ''}>Double</option>
+                    </select>
+                </td>
+                <td>
+                    <input type="checkbox" class="form-check-input field-required" 
+                           data-field="${field.fieldName}">
+                </td>
+                <td>
+                    <input type="text" class="form-control form-control-sm field-default" 
+                           data-field="${field.fieldName}" 
+                           placeholder="null">
+                </td>
+                <td>
+                    <input type="text" class="form-control form-control-sm field-description" 
+                           data-field="${field.fieldName}" 
+                           placeholder="Field description"
+                           value="Created from ${field.mappingType} mapping">
+                </td>
+            `;
+            tableBody.appendChild(row);
+        });
+        
+        // Show modal
+        const modal = new bootstrap.Modal(document.getElementById('schemaFieldConfirmModal'));
+        modal.show();
+    }
+
+    /**
+     * Confirm schema changes and save mapping
+     */
+    async function confirmSchemaChangesAndSave() {
+        try {
+            // Collect field configurations
+            const fieldTypes = {};
+            const requiredFields = new Set();
+            const defaultValues = {};
+            
+            document.querySelectorAll('.field-type').forEach(select => {
+                const fieldName = select.dataset.field;
+                fieldTypes[fieldName] = select.value;
+            });
+            
+            document.querySelectorAll('.field-required:checked').forEach(checkbox => {
+                requiredFields.add(checkbox.dataset.field);
+            });
+            
+            document.querySelectorAll('.field-default').forEach(input => {
+                if (input.value) {
+                    defaultValues[input.dataset.field] = input.value;
+                }
+            });
+            
+            showLoadingIndicator('Creating schema fields and saving mapping...');
+            
+            const response = await fetch('/api/fieldmapping/validate-and-save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    targetSchemaSubject: pendingMapping.targetSchemaSubject || currentPair.targetSchema,
+                    mapping: pendingMapping,
+                    confirmSchemaChanges: true,
+                    fieldTypes: fieldTypes,
+                    requiredFields: Array.from(requiredFields),
+                    defaultValues: defaultValues
+                })
+            });
+            
+            const result = await response.json();
+            
+            if (result.success) {
+                bootstrap.Modal.getInstance(
+                    document.getElementById('schemaFieldConfirmModal')
+                ).hide();
+                
+                showAlert(
+                    `Field mapping saved successfully. ${result.schemaModified ? 'Schema updated.' : ''}`,
+                    'success'
+                );
+                
+                // Track new field names to mark them visually
+                const newFieldNames = validationResult.missingFields.map(f => f.fieldName);
+                
+                // Small delay to allow Kafka schema registry to process the new schema
+                await new Promise(resolve => setTimeout(resolve, 500));
+                
+                // Reload schemas and mappings
+                const sourceResp = await fetch(`${API_BASE}/schema/${currentPair.entityType}`);
+                const targetResp = await fetch(`${API_BASE}/schema/${currentPair.targetSchemaSubject}`);
+                
+                if (sourceResp.ok && targetResp.ok) {
+                    sourceSchema = await sourceResp.json();
+                    const targetData = await targetResp.json();
+                    
+                    // Handle response format
+                    if (Array.isArray(targetData)) {
+                        targetSchema = targetData;
+                    } else if (targetData.fields) {
+                        targetSchema = targetData.fields;
+                    }
+                    
+                    // Mark newly created fields that exist in schema
+                    targetSchema.forEach(field => {
+                        if (newFieldNames.includes(field.fieldName)) {
+                            field.isNew = true;
+                            field.createdRecently = true;
+                        }
+                    });
+                    
+                    // Add any missing new fields that haven't appeared in schema yet
+                    validationResult.missingFields.forEach(missingField => {
+                        if (!targetSchema.find(f => f.fieldName === missingField.fieldName)) {
+                            // Add placeholder field entry
+                            targetSchema.push({
+                                fieldName: missingField.fieldName,
+                                displayName: missingField.fieldName,
+                                fieldType: missingField.suggestedType || 'string',
+                                isRequired: false,
+                                description: 'Newly created field (pending schema sync)',
+                                isNew: true,
+                                createdRecently: true,
+                                isPendingSync: true
+                            });
+                        }
+                    });
+                    
+                    // Reload mappings
+                    const mappingsResp = await fetch(`${API_BASE}/${currentPair.entityType}/mappings/${encodeURIComponent(currentPair.targetSchemaSubject)}`);
+                    if (mappingsResp.ok) {
+                        currentMappings = await mappingsResp.json();
+                        
+                        // Mark mappings to new fields as pending
+                        currentMappings.forEach(mapping => {
+                            if (newFieldNames.includes(mapping.targetFieldName)) {
+                                mapping.isPending = true;
+                                mapping.isNew = true;
+                            }
+                        });
+                    } else {
+                        currentMappings = [];
+                    }
+                    
+                    // Re-render visualizer with updated data
+                    renderMappingVisualizer();
+                }
+            } else {
+                showAlert('Failed to save: ' + result.error, 'danger');
+            }
+        } catch (error) {
+            console.error('Error confirming schema changes:', error);
+            showAlert('Error: ' + error.message, 'danger');
+        } finally {
+            hideLoadingIndicator();
+        }
+    }
+
+    /**
+     * Show loading indicator
+     */
+    function showLoadingIndicator(message) {
+        const indicator = document.createElement('div');
+        indicator.id = 'loadingIndicator';
+        indicator.className = 'position-fixed top-50 start-50 translate-middle';
+        indicator.style.zIndex = '9999';
+        indicator.innerHTML = `
+            <div class="card shadow">
+                <div class="card-body text-center">
+                    <div class="spinner-border text-primary mb-2" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mb-0">${message}</p>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(indicator);
+    }
+
+    /**
+     * Hide loading indicator
+     */
+    function hideLoadingIndicator() {
+        const indicator = document.getElementById('loadingIndicator');
+        if (indicator) {
+            indicator.remove();
+        }
+    }
+
+    // Attach event listener for confirm button
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('confirmSchemaChangesBtn')?.addEventListener('click', confirmSchemaChangesAndSave);
+    });
+
     // Public API
     return {
         initialize,
         selectSchemaPair,
-        onFieldClick
+        onFieldClick,
+        saveMappingWithValidation,
+        commitAllPendingMappings
     };
 })();
+

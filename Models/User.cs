@@ -125,6 +125,18 @@ public class User : IEntity
     [StringLength(20)]
     [Description("Transformation processing mode")]
     public string? TransformationMode { get; set; }
+    
+    // Policy evaluation tracking fields
+    [Column(TypeName = "text")]
+    [Description("Effective policy JSON containing calculated permissions")]
+    public string? EffectivePolicy { get; set; }
+    
+    [Description("Timestamp when policy was last calculated")]
+    public DateTime? PolicyCalculatedAt { get; set; }
+    
+    [StringLength(100)]
+    [Description("Correlation ID for async policy evaluation")]
+    public string? PolicyCorrelationId { get; set; }
 
     // Authentication properties
     [StringLength(500)]

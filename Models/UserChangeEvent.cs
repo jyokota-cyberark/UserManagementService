@@ -52,14 +52,31 @@ public class UserChangeEvent : IEntityChangeEvent
     
     [JsonPropertyName("entityData")]
     public string? EntityData { get; set; }
-    
+
+    /// <summary>
+    /// Transformed data from transformation engine (JSON string)
+    /// </summary>
+    public string? TransformedData { get; set; }
+
+    /// <summary>
+    /// Generated fields from transformation engine (JSON string)
+    /// </summary>
+    public string? GeneratedFieldsJson { get; set; }
+
     /// <summary>
     /// Creates a change event from a User entity with full data serialization.
     /// </summary>
     public static UserChangeEvent FromUser(User user, string operation)
     {
-        var entityData = JsonSerializer.Serialize(user);
+        // Serialize with options to handle circular references
+        var serializerOptions = new JsonSerializerOptions
+        {
+            ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles,
+            WriteIndented = false
+        };
         
+        var entityData = JsonSerializer.Serialize(user, serializerOptions);
+
         return new UserChangeEvent
         {
             UserId = user.Id,
@@ -73,7 +90,9 @@ public class UserChangeEvent : IEntityChangeEvent
             EventTimestamp = DateTime.UtcNow,
             EntityType = EntityTypes.User,
             SchemaVersion = "User-v1",
-            EntityData = entityData
+            EntityData = entityData,
+            TransformedData = user.TransformedData,
+            GeneratedFieldsJson = user.GeneratedFields
         };
     }
 }

@@ -37,9 +37,15 @@ public class FieldMapping
 
     public bool IsActive { get; set; } = true;
 
+    public bool IsCommitted { get; set; } = false;  // Whether this mapping has been committed to Kafka schema
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? UpdatedAt { get; set; }
+
+    public DateTime? CommittedAt { get; set; }  // When the mapping was committed to Kafka
+
+    public string? CommittedBy { get; set; }  // Who committed the mapping to Kafka
 
     // Navigation properties
     public virtual TransformationRule? TransformationRule { get; set; }
@@ -68,9 +74,12 @@ public class FieldMappingDto
     public string? CustomExpression { get; set; }
     public int Priority { get; set; }
     public bool IsActive { get; set; }
+    public bool IsCommitted { get; set; }
     public string Status { get; set; } = "default";  // 'default', 'custom', 'inactive'
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    public DateTime? CommittedAt { get; set; }
+    public string? CommittedBy { get; set; }
 }
 
 public class CreateFieldMappingRequest

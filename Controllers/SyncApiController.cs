@@ -203,4 +203,64 @@ public class SyncApiController : ControllerBase
             return StatusCode(500, new { success = false, error = ex.Message });
         }
     }
+
+    /// <summary>
+    /// Clear all sync history entries
+    /// </summary>
+    [HttpDelete("history/clear")]
+    public async Task<IActionResult> ClearSyncHistory()
+    {
+        try
+        {
+            var deletedCount = await _syncHistoryService.ClearAllAsync();
+            
+            _logger.LogInformation("Cleared {Count} sync history entries via API", deletedCount);
+            
+            return Ok(new
+            {
+                success = true,
+                message = $"Successfully cleared {deletedCount} sync history entries",
+                deletedCount = deletedCount
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error clearing sync history via API");
+            return StatusCode(500, new
+            {
+                success = false,
+                error = "Failed to clear sync history",
+                message = ex.Message
+            });
+        }
+    }
+
+    /// <summary>
+    /// Get recent sync history
+    /// </summary>
+    [HttpGet("history")]
+    public async Task<IActionResult> GetSyncHistory([FromQuery] int count = 50)
+    {
+        try
+        {
+            var history = await _syncHistoryService.GetRecentHistoryAsync(count);
+            
+            return Ok(new
+            {
+                success = true,
+                count = history.Count,
+                history = history
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error retrieving sync history via API");
+            return StatusCode(500, new
+            {
+                success = false,
+                error = "Failed to retrieve sync history",
+                message = ex.Message
+            });
+        }
+    }
 }

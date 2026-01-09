@@ -162,7 +162,10 @@ public class UsersApiController : ControllerBase
         {
             if (limit > 50) limit = 50; // Cap at 50 to prevent abuse
             
-            var query = _context.Users.AsQueryable();
+            var query = _context.Users
+                .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role)
+                .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -170,7 +173,9 @@ public class UsersApiController : ControllerBase
                 query = query.Where(u =>
                     u.FirstName.ToLower().Contains(searchLower) ||
                     u.LastName.ToLower().Contains(searchLower) ||
-                    u.Email.ToLower().Contains(searchLower));
+                    u.Email.ToLower().Contains(searchLower) ||
+                    (u.Department != null && u.Department.ToLower().Contains(searchLower)) ||
+                    (u.JobTitle != null && u.JobTitle.ToLower().Contains(searchLower)));
             }
 
             var users = await query
@@ -180,10 +185,15 @@ public class UsersApiController : ControllerBase
                 .Select(u => new
                 {
                     u.Id,
+                    u.FirstName,
+                    u.LastName,
                     name = $"{u.FirstName} {u.LastName}",
                     u.Email,
                     u.Department,
-                    u.JobTitle
+                    u.JobTitle,
+                    u.IsActive,
+                    roleCount = u.UserRoles.Count,
+                    roles = u.UserRoles.Select(ur => ur.Role.RoleName).ToList()
                 })
                 .ToListAsync();
 
@@ -195,6 +205,17 @@ public class UsersApiController : ControllerBase
             _logger.LogError(ex, "Error searching users");
             return StatusCode(500, new { error = "An error occurred while searching users" });
         }
+    }
+
+    // GET: api/users/by-username/{username}
+    [HttpGet("by-username/{username}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetUserByUsername(string username)
+    {
+        var user = await _context.Users
+            .FirstOrDefaultAsync(u => u.Username == username.ToLower());
+        if (user == null) return NotFound(new { error = "User not found" });
+        return Ok(new { user.Id, user.Username, user.FirstName, user.LastName, user.Email, user.IsActive });
     }
 
     // POST: api/users

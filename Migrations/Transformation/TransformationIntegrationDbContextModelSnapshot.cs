@@ -372,7 +372,7 @@ namespace UserManagementService.Migrations.Transformation
 
                     b.HasKey("Id");
 
-                    b.ToTable("TransformationRule");
+                    b.ToTable("TransformationRule", (string)null);
                 });
 
             modelBuilder.Entity("TransformationEngine.Core.Models.FieldMapping", b =>

@@ -281,8 +281,6 @@ public class LoginModel : PageModel
 
             // Load the break glass admin user
             var adminUser = await _context.Users
-                .Include(u => u.UserRoles)
-                    .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.Id == breakGlassUserId);
 
             if (adminUser == null)
@@ -292,15 +290,21 @@ public class LoginModel : PageModel
                 return Page();
             }
 
-            _logger.LogInformation("Found admin user: {Email}, has {RoleCount} roles", adminUser.Email, adminUser.UserRoles.Count);
+            // Get user roles explicitly with eager loading
+            var userRoles = await _context.UserRoles
+                .Where(ur => ur.UserId == breakGlassUserId)
+                .Include(ur => ur.Role)
+                .ToListAsync();
+
+            _logger.LogInformation("Found admin user: {Email}, has {RoleCount} roles", adminUser.Email, userRoles.Count);
 
             // Verify user has Administrators role
-            var hasAdminRole = adminUser.UserRoles.Any(ur => ur.Role.RoleName == SystemRoles.Administrators);
+            var hasAdminRole = userRoles.Any(ur => ur.Role?.RoleName == SystemRoles.Administrators);
             if (!hasAdminRole)
             {
                 _logger.LogWarning("Break glass admin user (ID: {UserId}) does not have Administrators role. Roles: {Roles}", 
                     breakGlassUserId, 
-                    string.Join(", ", adminUser.UserRoles.Select(r => r.Role.RoleName)));
+                    string.Join(", ", userRoles.Where(r => r.Role != null).Select(r => r.Role.RoleName)));
                 ErrorMessage = "Break glass admin user does not have required Administrators role.";
                 return Page();
             }
@@ -309,7 +313,7 @@ public class LoginModel : PageModel
 
             // Ensure break glass admin is also in AllUsers role
             var allUsersRole = await _context.Roles.FirstOrDefaultAsync(r => r.RoleName == SystemRoles.AllUsers);
-            if (allUsersRole != null && !adminUser.UserRoles.Any(ur => ur.Role.RoleName == SystemRoles.AllUsers))
+            if (allUsersRole != null && !userRoles.Any(ur => ur.Role?.RoleName == SystemRoles.AllUsers))
             {
                 _logger.LogInformation("Adding admin user to AllUsers role");
                 var userRole = new UserRole
@@ -322,22 +326,15 @@ public class LoginModel : PageModel
                 await _context.SaveChangesAsync();
                 _logger.LogInformation("Break glass admin user (ID: {UserId}) auto-assigned to AllUsers role", breakGlassUserId);
                 
-                // Reload user with roles from database since we just added one
-                adminUser = await _context.Users
-                    .Include(u => u.UserRoles)
-                        .ThenInclude(ur => ur.Role)
-                    .FirstOrDefaultAsync(u => u.Id == breakGlassUserId);
-                
-                if (adminUser == null)
-                {
-                    _logger.LogError("Failed to reload admin user after adding to AllUsers role");
-                    ErrorMessage = "Error setting up break glass access. Please contact system administrator.";
-                    return Page();
-                }
+                // Reload user roles from database since we just added one
+                userRoles = await _context.UserRoles
+                    .Where(ur => ur.UserId == breakGlassUserId)
+                    .Include(ur => ur.Role)
+                    .ToListAsync();
             }
 
             // Sign in as break glass admin
-            var roles = adminUser.UserRoles.Select(ur => ur.Role.RoleName).ToList();
+            var roles = userRoles.Where(ur => ur.Role != null).Select(ur => ur.Role.RoleName).ToList();
             _logger.LogInformation("Roles for sign-in: {Roles}", string.Join(", ", roles));
             
             if (!roles.Contains(SystemRoles.Administrators))

@@ -2,6 +2,9 @@ using UserManagementService.Models;
 using TransformationEngine.Integration.Services;
 using UserManagementService.Services.SchemaRegistry;
 using System.Text.Json;
+using TransformationEngine.Core.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using UserManagementService.Data;
 
 namespace UserManagementService.Services;
 
@@ -20,6 +23,11 @@ public class UserSyncService : IUserSyncService
     private readonly IConfiguration _configuration;
     private readonly ISyncNotificationService _syncNotificationService;
     private readonly UserManagementService.Services.SchemaRegistry.ISchemaRegistryService _schemaRegistryService;
+    private readonly IFieldMappingService _fieldMappingService;
+    private readonly IDynamicEventBuilder _eventBuilder;
+    private readonly ApplicationDbContext _context;
+    private readonly IPolicyEvaluationService? _policyEvaluationService;
+    private readonly IServiceProvider _serviceProvider;
 
     public UserSyncService(
         IConfigurableKafkaProducerService kafkaProducer,
@@ -29,7 +37,12 @@ public class UserSyncService : IUserSyncService
         IHttpClientFactory httpClientFactory,
         IConfiguration configuration,
         ISyncNotificationService syncNotificationService,
-        UserManagementService.Services.SchemaRegistry.ISchemaRegistryService schemaRegistryService)
+        UserManagementService.Services.SchemaRegistry.ISchemaRegistryService schemaRegistryService,
+        IFieldMappingService fieldMappingService,
+        IDynamicEventBuilder eventBuilder,
+        ApplicationDbContext context,
+        IServiceProvider serviceProvider,
+        IPolicyEvaluationService? policyEvaluationService = null)
     {
         _kafkaProducer = kafkaProducer;
         _syncHistoryService = syncHistoryService;
@@ -39,6 +52,11 @@ public class UserSyncService : IUserSyncService
         _configuration = configuration;
         _syncNotificationService = syncNotificationService;
         _schemaRegistryService = schemaRegistryService;
+        _fieldMappingService = fieldMappingService;
+        _eventBuilder = eventBuilder;
+        _context = context;
+        _serviceProvider = serviceProvider;
+        _policyEvaluationService = policyEvaluationService;
     }
 
     public async Task<bool> SyncUserChangeAsync(UserChangeEvent userEvent)
@@ -99,45 +117,227 @@ public class UserSyncService : IUserSyncService
     {
         try
         {
-            // Validate against schema registry before publishing (if enabled)
-            var validateBeforePublish = _configuration.GetValue<bool>("Transformation:SchemaRegistry:ValidateBeforePublish", false);
-            
-            if (validateBeforePublish)
-            {
-                var eventJson = JsonSerializer.Serialize(userEvent);
-                var isValid = await _schemaRegistryService.ValidateDataAgainstSchemaAsync("User", eventJson);
-                
-                if (!isValid)
-                {
-                    _logger.LogWarning("User event for user {UserId} failed schema validation", userEvent.UserId);
-                    
-                    await _syncHistoryService.LogSyncAsync(
-                        syncType: $"Kafka{userEvent.EventType}",
-                        description: "Failed schema validation",
-                        userId: userEvent.UserId,
-                        userName: $"{userEvent.FirstName} {userEvent.LastName}",
-                        status: "Failed",
-                        errorMessage: "Schema validation failed"
-                    );
-                    
-                    return false;
-                }
-                
-                _logger.LogDebug("User event for user {UserId} passed schema validation", userEvent.UserId);
-            }
-            
-            // Kafka producer already logs its own sync history
-            await _kafkaProducer.PublishUserChangeEventAsync(userEvent);
-            
+            // ALWAYS publish as DynamicEntityEvent via Outbox pattern
+            // This ensures reliable message delivery with transactional guarantees
+            _logger.LogDebug("Saving user {UserId} DynamicEntityEvent to outbox with field mappings", userEvent.UserId);
+            await SaveToOutboxAsync(userEvent);
+
             // Notify SignalR clients about the sync event
             await _syncNotificationService.NotifySyncEvent(userEvent.EventType, userEvent, "Kafka");
-            
+
+            // Log successful sync
+            await _syncHistoryService.LogSyncAsync(
+                syncType: $"Kafka{userEvent.EventType}",
+                description: $"Published user change event to Kafka outbox",
+                userId: userEvent.UserId,
+                userName: $"{userEvent.FirstName} {userEvent.LastName}",
+                status: "Success"
+            );
+
             return true;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Kafka sync failed");
+            _logger.LogError(ex, "Failed to save DynamicEntityEvent to outbox for user {UserId}", userEvent.UserId);
+            
+            await _syncHistoryService.LogSyncAsync(
+                syncType: $"Kafka{userEvent.EventType}",
+                description: "Failed to save dynamic entity event to outbox",
+                userId: userEvent.UserId,
+                userName: $"{userEvent.FirstName} {userEvent.LastName}",
+                status: "Failed",
+                errorMessage: ex.Message
+            );
+            
             return false;
+        }
+    }
+
+    private async Task SaveToOutboxAsync(UserChangeEvent userEvent)
+    {
+        try
+        {
+            _logger.LogDebug("Publishing user {UserId} as dynamic event", userEvent.UserId);
+
+            // Build source data from UserChangeEvent (including GeneratedFields + TransformedData)
+            var sourceData = new Dictionary<string, object?>
+            {
+                ["id"] = userEvent.UserId,
+                ["firstName"] = userEvent.FirstName,
+                ["lastName"] = userEvent.LastName,
+                ["email"] = userEvent.Email,
+                ["department"] = userEvent.Department,
+                ["jobTitle"] = userEvent.JobTitle,
+                ["isActive"] = userEvent.IsActive,
+                ["eventTimestamp"] = userEvent.EventTimestamp
+            };
+
+            // Add transformed data if available
+            if (!string.IsNullOrEmpty(userEvent.TransformedData))
+            {
+                sourceData["_transformed"] = userEvent.TransformedData;
+            }
+
+            // Merge generated fields if available (transformation results)
+            if (!string.IsNullOrEmpty(userEvent.GeneratedFieldsJson))
+            {
+                try
+                {
+                    var generatedFields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
+                        userEvent.GeneratedFieldsJson);
+                    
+                    if (generatedFields != null)
+                    {
+                        foreach (var kvp in generatedFields)
+                        {
+                            // Convert JsonElement to appropriate type and add to source data
+                            sourceData[kvp.Key] = ConvertJsonElement(kvp.Value);
+                        }
+                        
+                        _logger.LogDebug("Merged {Count} generated fields for user {UserId}", 
+                            generatedFields.Count, userEvent.UserId);
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    _logger.LogWarning(ex, "Failed to deserialize GeneratedFields for user {UserId}", 
+                        userEvent.UserId);
+                }
+            }
+
+            // Apply field mappings (if enabled)
+            var enableFieldMappings = _configuration.GetValue<bool>("FeatureFlags:EnableFieldMappings", false);
+            var mappedData = sourceData;
+
+            if (enableFieldMappings && _fieldMappingService != null)
+            {
+                _logger.LogDebug("Applying field mappings for user {UserId}", userEvent.UserId);
+                
+                try
+                {
+                    // 1. Fetch user with roles for permission evaluation context
+                    var user = await _context.Users
+                        .Include(u => u.UserRoles)
+                            .ThenInclude(ur => ur.Role)
+                        .FirstOrDefaultAsync(u => u.Id == userEvent.UserId);
+                    
+                    // 2. Build permission evaluation context with role information
+                    PermissionEvaluationContext? evalContext = null;
+                    
+                    if (user != null)
+                    {
+                        var roleIds = user.UserRoles.Select(ur => ur.RoleId).ToList();
+                        var roleNames = user.UserRoles.Select(ur => ur.Role.RoleName).ToList();
+                        
+                        evalContext = new PermissionEvaluationContext
+                        {
+                            Principal = new PrincipalInfo
+                            {
+                                Id = userEvent.UserId,
+                                Type = "User",
+                                RoleIds = roleIds,
+                                RoleNames = roleNames,
+                                Attributes = new Dictionary<string, object>
+                                {
+                                    ["email"] = user.Email ?? "",
+                                    ["department"] = user.Department ?? "",
+                                    ["jobTitle"] = user.JobTitle ?? "",
+                                    ["isActive"] = user.IsActive
+                                }
+                            },
+                            TenantId = 1,
+                            Timestamp = DateTime.UtcNow,
+                            Attributes = new Dictionary<string, object>
+                            {
+                                ["eventType"] = userEvent.EventType,
+                                ["hasGeneratedFields"] = !string.IsNullOrEmpty(userEvent.GeneratedFieldsJson)
+                            }
+                        };
+                        
+                        _logger.LogDebug(
+                            "Built evaluation context for user {UserId} with {RoleCount} roles: {Roles}",
+                            userEvent.UserId, roleNames.Count, string.Join(", ", roleNames));
+                    }
+                    
+                    // 3. Get mappings for User -> user-changes-value
+                    var mappings = await _fieldMappingService.GetMappingsForPairAsync("User", "user-changes-value");
+                    
+                    if (mappings != null && mappings.Any())
+                    {
+                        // Convert DTOs to entities for ApplyMappingsWithContextAsync
+                        var fieldMappings = mappings.Select(m => new FieldMapping
+                        {
+                            Id = m.Id,
+                            EntityType = m.EntityType,
+                            TargetSchemaSubject = m.TargetSchemaSubject,
+                            SourceFieldName = m.SourceFieldName,
+                            TargetFieldName = m.TargetFieldName,
+                            MappingType = m.MappingType,
+                            TransformationRuleId = m.TransformationRuleId,
+                            IsActive = m.IsActive,
+                            CustomExpression = m.CustomExpression
+                        }).ToList();
+                        
+                        // 4. Apply mappings with enriched context
+                        mappedData = await _fieldMappingService.ApplyMappingsWithContextAsync(
+                            sourceData, 
+                            fieldMappings, 
+                            evalContext);
+                        
+                        _logger.LogDebug(
+                            "Field mappings applied with context: {SourceFields} → {TargetFields} fields", 
+                            sourceData.Count, mappedData.Count);
+                    }
+                    else
+                    {
+                        _logger.LogDebug("No field mappings found for User -> user-changes-value, using source data as-is");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to apply field mappings for user {UserId}, using source data", 
+                        userEvent.UserId);
+                    mappedData = sourceData; // Fallback to unmapped data
+                }
+            }
+
+            // Build dynamic event with correlation ID
+            var metadata = new Dictionary<string, string>
+            {
+                ["userId"] = userEvent.UserId.ToString(),
+                ["source"] = "UserManagementService",
+                ["eventTimestamp"] = userEvent.EventTimestamp.ToString("O")
+            };
+
+            var dynamicEvent = await _eventBuilder.BuildEventAsync(
+                entityType: "User",
+                entityId: userEvent.UserId.ToString(),
+                eventType: userEvent.EventType,
+                data: mappedData,
+                targetSchemaSubject: "user-changes-value",
+                metadata: metadata
+            );
+
+            _logger.LogDebug(
+                "Built dynamic event for user {UserId} with correlation ID {CorrelationId}",
+                userEvent.UserId, dynamicEvent.CorrelationId);
+
+            // Save dynamic event to outbox for reliable publishing
+            var outboxService = _serviceProvider.GetRequiredService<IOutboxService>();
+            
+            await outboxService.AddMessageAsync(
+                topic: "user-changes",
+                eventType: "DynamicEntityEvent",
+                eventData: dynamicEvent);
+
+            _logger.LogInformation(
+                "✅ Saved user {UserId} DynamicEntityEvent to outbox (type: {EventType}, fields: {FieldCount}, correlationId: {CorrelationId})",
+                userEvent.UserId, userEvent.EventType, mappedData.Count, dynamicEvent.CorrelationId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "❌ Failed to publish user {UserId} as DynamicEntityEvent", userEvent.UserId);
+            throw; // Re-throw to be handled by caller
         }
     }
 
@@ -273,5 +473,21 @@ public class UserSyncService : IUserSyncService
             
             return false;
         }
+    }
+
+    // Helper method to convert JsonElement to appropriate type
+    private object? ConvertJsonElement(JsonElement element)
+    {
+        return element.ValueKind switch
+        {
+            JsonValueKind.String => element.GetString(),
+            JsonValueKind.Number => element.TryGetInt64(out var l) ? l : element.GetDouble(),
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            JsonValueKind.Null => null,
+            JsonValueKind.Array => element.EnumerateArray().Select(ConvertJsonElement).ToList(),
+            JsonValueKind.Object => element.EnumerateObject().ToDictionary(p => p.Name, p => ConvertJsonElement(p.Value)),
+            _ => element.ToString()
+        };
     }
 }

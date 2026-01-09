@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Field Mapping Test UI - Visual Guide</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+        .section {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #0d6efd;
+            border-bottom: 3px solid #0d6efd;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #198754;
+            margin-top: 30px;
+        }
+        .ui-preview {
+            border: 2px solid #dee2e6;
+            border-radius: 8px;
+            padding: 20px;
+            background: #fff;
+            margin: 15px 0;
+        }
+        .card {
+            border: 1px solid #dee2e6;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+        .card-header {
+            font-weight: bold;
+            color: white;
+            padding: 10px;
+            border-radius: 5px 5px 0 0;
+            margin: -15px -15px 15px -15px;
+        }
+        .bg-primary { background: #0d6efd; }
+        .bg-info { background: #0dcaf0; }
+        .bg-secondary { background: #6c757d; }
+        .bg-success { background: #198754; }
+        .bg-warning { background: #ffc107; color: #000; }
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.875rem;
+            margin: 2px;
+        }
+        .badge-primary { background: #0d6efd; color: white; }
+        .badge-success { background: #198754; color: white; }
+        .badge-info { background: #0dcaf0; color: black; }
+        .badge-warning { background: #ffc107; color: black; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            padding: 10px;
+            border: 1px solid #dee2e6;
+            text-align: left;
+        }
+        th {
+            background: #f8f9fa;
+            font-weight: 600;
+        }
+        .code {
+            background: #f8f9fa;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 0.9rem;
+        }
+        .highlight {
+            background: #d4edda;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+        .stat-box {
+            text-align: center;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        .stat-value {
+            font-size: 2rem;
+            font-weight: bold;
+            display: block;
+            margin-bottom: 5px;
+        }
+        .stat-label {
+            color: #6c757d;
+            font-size: 0.875rem;
+        }
+        .two-column {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        pre {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+            font-size: 0.875rem;
+        }
+        .step {
+            background: #e7f3ff;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 4px solid #0d6efd;
+            border-radius: 4px;
+        }
+        .feature {
+            display: flex;
+            align-items: center;
+            margin: 10px 0;
+        }
+        .feature-icon {
+            width: 30px;
+            height: 30px;
+            background: #198754;
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 10px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <h1>🎨 Field Mapping Test UI - Visual Guide</h1>
+
+    <div class="section">
+        <h2>Overview</h2>
+        <p>The Field Mapping Test UI provides an interactive, browser-based interface for testing context-aware field transformations. It shows exactly how role-based conditionals and Cedar-like expressions evaluate for any user without modifying actual data.</p>
+        
+        <div class="feature">
+            <div class="feature-icon">✓</div>
+            <div>Real-time preview of field transformations</div>
+        </div>
+        <div class="feature">
+            <div class="feature-icon">✓</div>
+            <div>Visual display of user roles and context attributes</div>
+        </div>
+        <div class="feature">
+            <div class="feature-icon">✓</div>
+            <div>Side-by-side comparison of source and transformed data</div>
+        </div>
+        <div class="feature">
+            <div class="feature-icon">✓</div>
+            <div>Detailed breakdown of each field mapping execution</div>
+        </div>
+        <div class="feature">
+            <div class="feature-icon">✓</div>
+            <div>No data modifications or Kafka events triggered</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>1. Test Configuration</h2>
+        <div class="ui-preview">
+            <div class="card">
+                <div class="card-header bg-primary">⚙️ Test Configuration</div>
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px;">
+                    <div>
+                        <strong>Select User</strong>
+                        <select style="width: 100%; padding: 8px; margin-top: 5px;" disabled>
+                            <option>System Administrator (admin@system.local) - 2 role(s)</option>
+                        </select>
+                        <small style="color: #6c757d;">Choose a user to test transformations</small>
+                    </div>
+                    <div>
+                        <strong>Target Schema</strong>
+                        <select style="width: 100%; padding: 8px; margin-top: 5px;" disabled>
+                            <option>user-changes-value</option>
+                        </select>
+                        <small style="color: #6c757d;">Target schema for field mappings</small>
+                    </div>
+                    <div>
+                        <strong>Options</strong><br>
+                        <label style="margin-top: 10px;">
+                            <input type="checkbox" checked disabled> Active mappings only
+                        </label><br>
+                        <button style="width: 100%; padding: 10px; margin-top: 10px; background: #198754; color: white; border: none; border-radius: 5px; font-weight: bold;">
+                            ▶ Run Dry Run Test
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>2. User & Evaluation Context</h2>
+        <div class="two-column">
+            <div class="card">
+                <div class="card-header bg-info">👤 User Context</div>
+                <table>
+                    <tr><th>ID:</th><td>1</td></tr>
+                    <tr><th>Name:</th><td>System Administrator</td></tr>
+                    <tr><th>Email:</th><td>admin@system.local</td></tr>
+                    <tr><th>Department:</th><td>Engineering</td></tr>
+                    <tr><th>Job Title:</th><td>Chief Engineer</td></tr>
+                    <tr><th>Status:</th><td><span class="badge badge-success">Active</span></td></tr>
+                    <tr><th>Roles:</th><td>
+                        <span class="badge badge-primary">Administrators</span>
+                        <span class="badge badge-primary">AllUsers</span>
+                    </td></tr>
+                </table>
+            </div>
+
+            <div class="card">
+                <div class="card-header bg-secondary">🛡️ Evaluation Context</div>
+                <table>
+                    <tr><th>Principal ID:</th><td>1</td></tr>
+                    <tr><th>Principal Type:</th><td>User</td></tr>
+                    <tr><th>Role Names:</th><td>
+                        <span class="badge badge-info">Administrators</span>
+                        <span class="badge badge-info">AllUsers</span>
+                    </td></tr>
+                    <tr><th colspan="2">Context Attributes:</th></tr>
+                    <tr><td colspan="2">
+                        <pre>{
+  "email": "admin@system.local",
+  "department": "Engineering",
+  "jobTitle": "Chief Engineer",
+  "isActive": true
+}</pre>
+                    </td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>3. Transformation Summary</h2>
+        <div class="card">
+            <div class="card-header bg-success">✅ Transformation Summary</div>
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <span class="stat-value" style="color: #0d6efd;">6</span>
+                    <span class="stat-label">Total Mappings</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" style="color: #0dcaf0;">0</span>
+                    <span class="stat-label">Direct</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" style="color: #ffc107;">6</span>
+                    <span class="stat-label">Calculated</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" style="color: #6c757d;">13</span>
+                    <span class="stat-label">Source Fields</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" style="color: #198754;">19</span>
+                    <span class="stat-label">Transformed Fields</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-value" style="color: #dc3545;">6</span>
+                    <span class="stat-label">New Fields Added</span>
+                </div>
+            </div>
+            <div style="background: #d4edda; padding: 10px; border-radius: 5px; margin-top: 15px;">
+                <strong>New Fields Added:</strong>
+                <span class="badge badge-success">displayNameWithRole</span>
+                <span class="badge badge-success">userPriority</span>
+                <span class="badge badge-success">roleIndicator</span>
+                <span class="badge badge-success">emailDomain</span>
+                <span class="badge badge-success">accessLevel</span>
+                <span class="badge badge-success">fullProfile</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>4. Field Mapping Details</h2>
+        <div class="card">
+            <div class="card-header bg-warning">⭐ Field Mapping Details</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Mapping ID</th>
+                        <th>Target Field</th>
+                        <th>Type</th>
+                        <th>Expression</th>
+                        <th>Calculated Value</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>48</td>
+                        <td><span class="code">displayNameWithRole</span></td>
+                        <td><span class="badge badge-warning">Calculated</span></td>
+                        <td><span class="code">if context.principal.roleNames.contains("Administrators") then...</span></td>
+                        <td><strong class="highlight">System Administrator (Admin)</strong></td>
+                        <td><small>Evaluated with context. User has roles: Administrators, AllUsers</small></td>
+                    </tr>
+                    <tr>
+                        <td>49</td>
+                        <td><span class="code">userPriority</span></td>
+                        <td><span class="badge badge-warning">Calculated</span></td>
+                        <td><span class="code">if context.principal.department == "Engineering" then "HIGH"...</span></td>
+                        <td><strong class="highlight">HIGH</strong></td>
+                        <td><small>Evaluated with context. User has roles: Administrators, AllUsers</small></td>
+                    </tr>
+                    <tr>
+                        <td>50</td>
+                        <td><span class="code">roleIndicator</span></td>
+                        <td><span class="badge badge-warning">Calculated</span></td>
+                        <td><span class="code">if context.principal.roleNames.contains("Administrators")...</span></td>
+                        <td><strong class="highlight">ADMIN_USER</strong></td>
+                        <td><small>Evaluated with context. User has roles: Administrators, AllUsers</small></td>
+                    </tr>
+                    <tr>
+                        <td>51</td>
+                        <td><span class="code">emailDomain</span></td>
+                        <td><span class="badge badge-warning">Calculated</span></td>
+                        <td><span class="code">{email}</span></td>
+                        <td><strong>admin@system.local</strong></td>
+                        <td><small>Evaluated with context. User has roles: Administrators, AllUsers</small></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>5. Data Comparison</h2>
+        <div class="two-column">
+            <div class="card">
+                <div class="card-header" style="background: #f8f9fa; color: #000;">📄 Source Data</div>
+                <pre>{
+  "userId": 1,
+  "firstName": "System",
+  "lastName": "Administrator",
+  "email": "admin@system.local",
+  "department": "Engineering",
+  "jobTitle": "Chief Engineer",
+  "isActive": true
+  ...
+}</pre>
+            </div>
+
+            <div class="card">
+                <div class="card-header" style="background: #f8f9fa; color: #000;">✅ Transformed Data</div>
+                <pre>{
+  "userId": 1,
+  "firstName": "System",
+  "lastName": "Administrator",
+  "email": "admin@system.local",
+  "department": "Engineering",
+  "jobTitle": "Chief Engineer",
+  "isActive": true,
+  <span class="highlight">"displayNameWithRole": "System Administrator (Admin)"</span>,
+  <span class="highlight">"userPriority": "HIGH"</span>,
+  <span class="highlight">"roleIndicator": "ADMIN_USER"</span>,
+  <span class="highlight">"accessLevel": "ACTIVE"</span>,
+  <span class="highlight">"fullProfile": "System Administrator - Chief Engineer (Engineering)"</span>
+  ...
+}</pre>
+                <small style="color: #198754;">✨ New fields are highlighted in green</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Usage Steps</h2>
+        <div class="step">
+            <strong>Step 1:</strong> Start the UserManagementService
+            <pre style="margin-top: 10px;">cd /Users/jason.yokota/Code/UserManagementService
+dotnet run</pre>
+        </div>
+
+        <div class="step">
+            <strong>Step 2:</strong> Open browser to <a href="http://localhost:5003/FieldMappingTest">http://localhost:5003/FieldMappingTest</a>
+        </div>
+
+        <div class="step">
+            <strong>Step 3:</strong> Select a user from the dropdown
+        </div>
+
+        <div class="step">
+            <strong>Step 4:</strong> Choose target schema (default: user-changes-value)
+        </div>
+
+        <div class="step">
+            <strong>Step 5:</strong> Click "Run Dry Run Test" and view results
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>Key Benefits</h2>
+        <ul>
+            <li><strong>Safe Testing:</strong> No actual data modifications or Kafka events</li>
+            <li><strong>Visual Clarity:</strong> Color-coded badges and highlighted changes</li>
+            <li><strong>Context Visibility:</strong> See exactly which roles and attributes are used</li>
+            <li><strong>Expression Debugging:</strong> View evaluated values for each calculated field</li>
+            <li><strong>Comparison View:</strong> Side-by-side source and transformed data</li>
+            <li><strong>Real-Time Results:</strong> Instant preview of transformations</li>
+        </ul>
+    </div>
+
+    <div class="section">
+        <h2>Example Scenarios to Test</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Scenario</th>
+                    <th>Field to Check</th>
+                    <th>Expected Result</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>User with Administrator role</td>
+                    <td><span class="code">displayNameWithRole</span></td>
+                    <td>Name with "(Admin)" suffix</td>
+                </tr>
+                <tr>
+                    <td>User in Engineering department</td>
+                    <td><span class="code">userPriority</span></td>
+                    <td>"HIGH"</td>
+                </tr>
+                <tr>
+                    <td>Regular user (no admin role)</td>
+                    <td><span class="code">roleIndicator</span></td>
+                    <td>"REGULAR_USER"</td>
+                </tr>
+                <tr>
+                    <td>Active user</td>
+                    <td><span class="code">accessLevel</span></td>
+                    <td>"ACTIVE"</td>
+                </tr>
+                <tr>
+                    <td>Any user</td>
+                    <td><span class="code">fullProfile</span></td>
+                    <td>Concatenated name + title + department</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <footer style="text-align: center; margin-top: 40px; padding: 20px; color: #6c757d; border-top: 1px solid #dee2e6;">
+        <p>For more information, see <a href="FIELD_MAPPING_TEST_UI_GUIDE.md">FIELD_MAPPING_TEST_UI_GUIDE.md</a></p>
+    </footer>
+</body>
+</html>
